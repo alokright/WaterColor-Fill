@@ -38,7 +38,7 @@ function devHeader(){
   el.innerHTML=`<div class="devtop"><span class="lvl">LEVEL ${LV.num}</span><span class="dname">${LV.name}</span><span class="diff">DIFFICULTY ${d} / 10</span></div>
   <div class="bar" role="img" aria-label="Difficulty ${d} of 10">${pips}</div>
   <div class="chips">${chip('Set',LV.cat)}${chip('Colours',LV.colours)}${chip('Tracks',LV.tracks)}${chip('Outlined slots',LV.open)}${chip('Spare slots',LV.spare)}${chip('Beads per slot',needs)}${chip('Order',LV.order)}${specials.length?chip('Special',specials.join(', ')):''}</div>
-  <div class="chips">${chip('Careful script wins',LV.scriptWin+'% (target '+LV.target+'%)')}${chip('Random taps win',LV.randomWin+'%')}${chip('One more slot adds',(LV.rescueGain>=0?'+':'')+LV.rescueGain+' pts')}</div>
+  <div class="chips">${chip('Careful script wins',LV.scriptWin+'%')}${chip('Planner script wins',LV.plannerWin+'%')}${chip('Random taps win',LV.randomWin+'%')}${chip('One more slot adds',(LV.rescueGain>=0?'+':'')+LV.rescueGain+' pts')}</div>
   <p class="test"><b>Testing:</b> ${LV.test}</p>${legend.length?`<p class="test"><b>How to read it:</b> ${legend.join(' ')}</p>`:''}`;
 }
 function hud(){
