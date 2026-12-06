@@ -7,7 +7,7 @@ const PAL={
 const REG=['coral','yellow','green','blue','violet','brown'];
 const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
-let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, secOf={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, WIN={s:1,tx:0,ty:190};
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, secOf={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, showNext=true, WIN={s:1,tx:0,ty:190};
 
 // A slot shows a colour and takes any track of that colour. Every track you clear is
 // restored in the picture, and a part floods with colour once all of its tracks are back.
@@ -154,34 +154,55 @@ function beadInner(c,r,on){
     :`<circle r="${r-.5}" fill="${P[c]}" filter="url(#glow)"/><circle cx="${-r*.3}" cy="${-r*.3}" r="${r*.26}" fill="#fff"/>`;
 }
 // ---------- slot row ----------
+const BLOBS={};
+function blob(cx,cy,rx,ry,seed,j,n){
+  const key=[rx,ry,seed,j,n].join(','); let pts=BLOBS[key];
+  if(!pts){ let v=seed*9301+49297; const rnd=()=>{v=(v*9301+49297)%233280;return v/233280;}; pts=[];
+    for(let i=0;i<n;i++){const a=2*Math.PI*i/n,k=1+(rnd()*2-1)*j; pts.push([rx*k*Math.cos(a),ry*k*Math.sin(a)]);} BLOBS[key]=pts; }
+  const m=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2],f=p=>(cx+p[0]).toFixed(1)+' '+(cy+p[1]).toFixed(1); let d='M'+f(m(pts[n-1],pts[0]));
+  for(let i=0;i<n;i++) d+=' Q'+f(pts[i])+' '+f(m(pts[i],pts[(i+1)%n]));
+  return d+' Z';
+}
+const NEXTX=[36,57];
 function slotGeo(){
-  const o=[];let x=14;
-  S.slots.forEach(s=>{const need=s?s.need:2,w=need*26+18;o.push({x:x+w/2,w,need});x+=w+8;});
-  const cap=S.spare.length,w=cap>3?34:42,start=Math.max(222,x+4),end=376,step=cap>1?(end-start-w)/(cap-1):0,h=[];
-  for(let i=0;i<cap;i++) h.push({x:start+w/2+i*Math.min(step,w+10),w});
+  const cap=S.spare.length,sr=cap>3?11:13,step=2*sr+5,hs=370-cap*step,h=[];
+  for(let i=0;i<cap;i++) h.push({x:hs+sr+2.5+i*step,w:2*sr,r:sr});
+  const needs=S.slots.map(s=>s?s.need:2); let sp=26,pad=22,gap=8;
+  const tot=()=>needs.reduce((a,n)=>a+n*sp+pad,0)+gap*(needs.length-1);
+  if(80+tot()>hs-4){sp=21;pad=18;gap=5;}
+  const o=[];let x=80;
+  needs.forEach(n=>{const w=n*sp+pad;o.push({x:x+w/2,w,need:n,sp});x+=w+gap;});
   return {o,h};
 }
-function pipPos(k,i){const g=slotGeo().o[k];return [g.x+(i-(g.need-1)/2)*26,ROWY];}
-function heldPos(i){const g=slotGeo().h[i];return [g.x,ROWY];}
+function pipPos(k,i){const g=slotGeo().o[k];return [g.x+(i-(g.need-1)/2)*g.sp,ROWY];}
+function heldPos(i){const g=slotGeo().h[i];return [g.x,ROWY+1];}
 function row(){
-  const P=PAL[theme],dark=theme==='lights',G=slotGeo();let o='';
-  S.queue.slice(0,2).forEach((c,i)=>{o+=`<circle cx="${32+i*18}" cy="${ROWY-39}" r="${i?4.5:6}" fill="${P[c]}" opacity="${i?.45:.8}"/>`;});
-  if(S.queue.length) o+=`<path d="M22 ${ROWY-39} l-7 -5 v10 z" fill="${dark?'#5A668F':'#B9B5AA'}"/>`;
+  const P=PAL[theme],dark=theme==='lights',G=slotGeo();
+  const base=dark?'#1B2548':'#F0E4CC',edge=dark?'#0C1230':'#D8C7A6',well=dark?'#0E1533':'#FAF3E3',wellE=dark?'#070B20':'#D2C09C';
+  let o=`<path d="${blob(195,ROWY+5,184,38,7,.05,12)}" fill="${edge}"/><path d="${blob(195,ROWY,184,38,7,.05,12)}" fill="${base}"/>`;
+  // next colours: two dabs of paint at the left edge
+  const nx=S.queue.slice(0,2),op=S.fx&&S.fx.opened!==undefined; let dabs='';
+  for(let i=nx.length-1;i>=0;i--){ const r=10-i*2.5;
+    dabs+=`<path d="${blob(NEXTX[i],ROWY,r,r*.92,40+i,.16,9)}" fill="${showNext?P[nx[i]]:(dark?'#3A456B':'#D5CFC2')}" opacity="${1-.4*i}"/>`;
+    if(!showNext) dabs+=`<text x="${NEXTX[i]}" y="${ROWY+4.5-i*.5}" text-anchor="middle" font-size="${13-i*2}" font-weight="700" fill="${dark?'#AEB8DC':'#5E5A52'}" font-family="system-ui,sans-serif">?</text>`; }
+  o+=`<g class="${op&&nx.length?'shift':''}">${dabs}</g>`;
   S.slots.forEach((s,k)=>{
-    const g=G.o[k],x=g.x-g.w/2;
-    if(!s){o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="none" stroke="${dark?'#2A3558':'#DAD6CB'}" stroke-width="2" stroke-dasharray="5 7"/>`;return;}
-    o+=`<g class="${fxc('opened',k)?'slidein':(fxc('charge',k)?'charge':'')}"><rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="${dark?'#141C38':'#FFFFFF'}" stroke="${P[s.c]}" stroke-width="4.5"/>`;
+    const g=G.o[k],rx=g.w/2,ry=g.need===1?26:30;
+    if(!s){o+=`<path d="${blob(g.x,ROWY,rx-4,ry-4,11+k,.09,9)}" fill="${wellE}" opacity=".35"/>`;return;}
+    const cls=fxc('opened',k)?'pour':(fxc('charge',k)?'charge':(fxc('land','o'+k)?'wob':''));
+    o+=`<g class="${cls}" style="--dx:${(NEXTX[0]-g.x).toFixed(0)}px"><path d="${blob(g.x,ROWY,rx,ry,11+k,.09,9)}" fill="${P[s.c]}"/><path class="gloss" d="${blob(g.x-rx*.16,ROWY-ry*.3,rx*.6,ry*.26,5+k,.2,9)}" fill="#fff" opacity=".18"/>`;
     for(let i=0;i<s.need;i++){const [px,py]=pipPos(k,i);
-      o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}">${beadInner(s.c,11)}</g></g>`
-                : `<circle cx="${px}" cy="${py}" r="10" fill="${P[s.c]}" opacity=".16"/><circle cx="${px}" cy="${py}" r="10" fill="none" stroke="${P[s.c]}" stroke-width="2" stroke-dasharray="3 4" opacity=".75"/>`;}
+      o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}"><circle r="11" fill="#fff"/><circle r="7" fill="${P[s.c]}"/><circle cx="-2.2" cy="-2.2" r="2" fill="#fff" opacity=".7"/></g></g>`
+                : `<circle cx="${px}" cy="${py}" r="10.5" fill="#000" opacity=".28"/><circle cx="${px}" cy="${py+1.5}" r="9" fill="#fff" opacity=".92"/>`;}
     o+='</g>';
   });
   const empty=S.spare.filter(h=>!h).length;
   G.h.forEach((g,i)=>{
-    const c=S.spare[i]?S.spare[i].c:null,x=g.x-g.w/2,last=!c&&empty===1;
-    o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="14" fill="${dark?'#121A36':'#F1EEE6'}" stroke="${dark?'#3A456B':'#C4C0B5'}" stroke-width="2"/>`;
-    if(last) o+=`<rect class="warn" x="${x-3}" y="${ROWY-28}" width="${g.w+6}" height="56" rx="16" fill="none" stroke="#E8483A" stroke-width="3"/>`;
-    if(c) o+=`<g transform="translate(${g.x} ${ROWY})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,11)}</g></g>`;
+    const c=S.spare[i]?S.spare[i].c:null,last=!c&&empty===1,y=ROWY;
+    o+=`<circle cx="${g.x}" cy="${y}" r="${g.r}" fill="${wellE}"/><circle cx="${g.x}" cy="${y+1.5}" r="${g.r-1}" fill="${well}"/>`;
+    if(last) o+=`<circle class="warn" cx="${g.x}" cy="${y+.5}" r="${g.r+3}" fill="none" stroke="#E8483A" stroke-width="3"/>`;
+    if(fxc('land','h'+i)) o+=`<circle class="rip" cx="${g.x}" cy="${y+1}" r="${g.r}" fill="none" stroke="${c?P[c]:'#fff'}" stroke-width="2.5"/>`;
+    if(c) o+=`<g transform="translate(${g.x} ${y+1})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,g.r-3)}</g></g>`;
   });
   return o;
 }
@@ -417,6 +438,9 @@ sndBox.addEventListener('change',()=>FX.setSound(sndBox.checked));
 hapBox.addEventListener('change',()=>FX.setHaptic(hapBox.checked));
 for(const id of ['menuBtn','closeDrawer','restart','again','nextLv','rescue','hintBtn']) document.getElementById(id).addEventListener('click',()=>FX.ui());
 TIPS.init();
+const nextBox=document.getElementById('nextOn');
+try{showNext=localStorage.getItem('stitch.next')!=='0';}catch(e){}
+nextBox.addEventListener('change',()=>{showNext=nextBox.checked;try{localStorage.setItem('stitch.next',showNext?'1':'0');}catch(e){} if(S&&!S.busy) render();});
 const dimBox=document.getElementById('dimHeld');
 try{dimHeld=localStorage.getItem('stitch.dim')==='1';}catch(e){}
 dimBox.addEventListener('change',()=>{dimHeld=dimBox.checked;try{localStorage.setItem('stitch.dim',dimHeld?'1':'0');}catch(e){} if(S&&!S.busy) render();});
@@ -428,6 +452,8 @@ document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='
   const i=LEVELS.findIndex(l=>l.num===n); document.getElementById('level').value=String(i<0?0:i);
   if(q&&q.get('theme')==='lights'){theme='lights';document.getElementById('theme').value='lights';}
   if(q&&q.get('dim')) dimHeld=q.get('dim')==='1';
+  if(q&&q.get('next')) showNext=q.get('next')!=='0';
+  nextBox.checked=showNext;
   dimBox.checked=dimHeld;
   if(q&&q.get('dev')==='1') drawer.classList.add('on');
 })();

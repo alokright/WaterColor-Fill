@@ -51,6 +51,16 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 .charge{animation:charge .22s ease-in-out 1;transform-box:fill-box;transform-origin:center}
 @keyframes charge{50%{transform:scale(1.14)}}
 .bump{animation:bump .5s cubic-bezier(.3,1.5,.5,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes pour{0%{transform:translateX(var(--dx)) scale(.2);opacity:.7}55%{transform:translateX(0) scale(1.08,.94)}78%{transform:scale(.97,1.04)}}
+.pour{animation:pour .5s cubic-bezier(.3,.9,.4,1) 1;transform-box:fill-box;transform-origin:center}
+.wob{animation:wob .42s ease-out 1;transform-box:fill-box;transform-origin:center}
+@keyframes wob{0%{transform:scale(1.09,.9)}40%{transform:scale(.96,1.06)}70%{transform:scale(1.02,.98)}}
+.shift{animation:shift .45s cubic-bezier(.2,1.2,.4,1) 1}
+@keyframes shift{0%{transform:translateX(21px);opacity:.3}}
+.rip{animation:rip .45s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
+@keyframes rip{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+.gloss{animation:gloss 3.2s ease-in-out infinite}
+@keyframes gloss{0%,100%{opacity:.14}50%{opacity:.26}}
 @keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.05)}100%{transform:scale(1)}}
 .ring{animation:ring .5s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
 @keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(3.4);opacity:0}}
@@ -175,10 +185,11 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
       <label class="field" for="theme">Theme<select id="theme"><option value="paint">Paint fill</option><option value="lights">String lights</option></select></label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="soundOn" style="width:22px;height:22px"> Sound</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="hapticOn" style="width:22px;height:22px"> Haptics (Android Chrome only)</label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="nextOn" style="width:22px;height:22px"> Show the next colours</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="dimHeld" style="width:22px;height:22px"> Dim held tracks (easier)</label>
       <div class="dev" id="dev"></div>
       <p class="how">Tap a track to clear it. Outlined slots show the colours needed now, and any track of that colour fills them. Every track you clear is restored in the picture below, and a part floods with colour once all its tracks are back. Any other colour waits in a grey slot, and a full row of grey slots ends the level. The bulb shows a hint, which also appears after ten idle seconds.</p>
-      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code>, <code>&amp;dim=1</code> or <code>&amp;dev=1</code> to the address.</p>
+      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code>, <code>&amp;dim=1</code>, <code>&amp;next=0</code> or <code>&amp;dev=1</code> to the address.</p>
     </div>
   </div>
 </main>
