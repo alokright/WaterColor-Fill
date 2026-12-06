@@ -15,16 +15,16 @@ for lv in old:
     pics[lv["name"]]={"T":copy.deepcopy(T),"sections":secs}
 TARGET={1:97,2:88,3:74,4:60,5:46,6:36,7:27,8:20,9:14,10:9}
 SPECS=[
- dict(pic="Sun",cat="Core",diff=1,test="Rays pin the disc. Clear a ray, then the disc."),
- dict(pic="Ice cream",cat="Core",diff=2,spares=[3,2,1],test="Three-step chain: cherry, scoop, cone."),
- dict(pic="Tree",cat="Core",diff=3,spares=[3,2,1],test="Two chains at once: apples to crown to trunk, grass to trunk."),
- dict(pic="Mushroom",cat="Core",diff=3,test="Needed colours start held; a spare slot is required."),
- dict(pic="Snowman",cat="Core",diff=4,test="Deep chain with three colours and an awkward order."),
- dict(pic="Butterfly",cat="Core",diff=4,test="Fourth colour arrives; wings pin each other and the body."),
- dict(pic="Cupcake",cat="Core",diff=5,test="Many holders on each track; order matters on every tap."),
- dict(pic="Car",cat="Core",diff=5,test="Two separate chains compete for the spare slots."),
- dict(pic="Rocket",cat="Core",diff=6,spares=[3,2],test="Six holders on one track; first level that may use two spare slots."),
- dict(pic="Castle",cat="Core",diff=7,spares=[3,2],test="Four-step chains with an awkward order."),
+ dict(pic="Sun",cat="Core",target=99,diff=1,test="Rays pin the disc. Clear a ray, then the disc."),
+ dict(pic="Ice cream",cat="Core",target=99,diff=2,spares=[3,2,1],test="Three-step chain: cherry, scoop, cone."),
+ dict(pic="Tree",cat="Core",target=95,diff=3,spares=[3,2,1],test="Two chains at once: apples to crown to trunk, grass to trunk."),
+ dict(pic="Mushroom",cat="Core",target=85,diff=3,test="Needed colours start held; a spare slot is required."),
+ dict(pic="Snowman",cat="Core",target=72,diff=4,test="Deep chain with three colours and an awkward order."),
+ dict(pic="Butterfly",cat="Core",target=62,diff=4,test="Fourth colour arrives; wings pin each other and the body."),
+ dict(pic="Cupcake",cat="Core",target=54,diff=5,test="Many holders on each track; order matters on every tap."),
+ dict(pic="Car",cat="Core",target=46,diff=5,test="Two separate chains compete for the spare slots."),
+ dict(pic="Rocket",cat="Core",target=38,diff=6,spares=[3,2],test="Six holders on one track; first level that may use two spare slots."),
+ dict(pic="Castle",cat="Core",target=30,diff=7,spares=[3,2],test="Four-step chains with an awkward order."),
  dict(pic="Flower",cat="Blank tracks",diff=2,blank=["stem","cloud"],test="Grey tracks vanish when tapped and fill no slot."),
  dict(pic="House",cat="Blank tracks",diff=5,blank=["smoke","cloud"],test="A grey track holds a coloured one; clearing it is free."),
  dict(pic="Fish",cat="Two spare slots",diff=5,spare=2,test="Only two spare slots."),
@@ -37,7 +37,7 @@ SPECS=[
  dict(pic="House",cat="One outlined slot",diff=8,open=1,test="One outlined slot on a chained board."),
  dict(pic="Snowman",cat="Mystery tracks",diff=5,mystery=True,test="Held tracks hide their colour until they are free."),
  dict(pic="Cat",cat="Mystery tracks",diff=8,mystery=True,spare=2,test="Hidden colours with two spare slots."),
- dict(pic="Sailboat",cat="Linked tracks",diff=5,links=[["bird","sun"],["wave1","hull"]],test="Tapping one linked track clears its partner too."),
+ dict(pic="Sailboat",cat="Linked tracks",diff=5,target=50,links=[["bird","sun"],["wave1","hull"]],test="Tapping one linked track clears its partner too."),
  dict(pic="Fish",cat="Linked tracks",diff=9,spare=2,links=[["bub1","eye"],["finT","weed2"],["bub2","finB"]],test="Linked pairs with two spare slots."),
 ]
 def build(spec):
@@ -72,59 +72,42 @@ def build(spec):
         for s in S[c]: s["need"]=sum(2 if T[t].get("thick") else 1 for t in s["tracks"])
     return T,S,B,warn
 def play(T,S,B,order,cap,nopen,policy,rng):
-    """A slot shows a colour. The first bead in it claims it for that track's part (section);
-    after that only the same part's tracks fill it. Other beads wait in spare slots."""
-    names=list(T); cleared=set(); q=list(order); slots=[None]*nopen; spare=[]
-    secof={t:(c,k) for c in S for k,s in enumerate(S[c]) for t in s["tracks"]}
+    names=list(T); cleared=set(); ptr={c:0 for c in S}; q=list(order); slots=[None]*nopen; spare=[]
     def openslot(k):
-        slots[k]=[q.pop(0),None,0,None] if q else None      # colour, need, filled, section
+        if q:
+            c=q.pop(0); slots[k]=[c,S[c][ptr[c]]["need"],0]; ptr[c]+=1
+        else: slots[k]=None
     for k in range(nopen): openslot(k)
-    def room(s,c,sec): return s and s[0]==c and ((s[3] is None) or (s[3]==sec and s[2]<s[1]))
-    def put(s,c,sec):
-        if s[3] is None: s[3]=sec; s[1]=S[c][sec]["need"]; s[2]=0
-        s[2]+=1
     def settle():
         ch=True
         while ch:
             ch=False
             for k in range(nopen):
                 s=slots[k]
-                if s and s[3] is not None and s[2]>=s[1]: openslot(k); ch=True
+                if s and s[2]>=s[1]: openslot(k); ch=True
             for k in range(nopen):
                 s=slots[k]
-                if not s: continue
-                if s[3] is not None:
-                    while s[2]<s[1] and (s[0],s[3]) in spare: spare.remove((s[0],s[3])); s[2]+=1; ch=True
-                else:
-                    cand=[b for b in spare if b[0]==s[0] and not any(o is not s and o and o[0]==b[0] and o[3]==b[1] for o in slots)]
-                    if cand:
-                        best=max(set(cand),key=lambda b:(cand.count(b),-spare.index(b)))
-                        spare.remove(best); put(s,best[0],best[1]); ch=True
+                while s and s[2]<s[1] and s[0] in spare: spare.remove(s[0]); s[2]+=1; ch=True
     free=lambda t:t not in cleared and all(b in cleared for b in B.get(t,[]))
-    def wanted(t):
-        if T[t]["c"]=="blank": return False
-        c,sec=secof[t]
-        return any(s and s[0]==c and s[3]==sec and s[2]<s[1] for s in slots) or any(s and s[0]==c and s[3] is None for s in slots)
     while len(cleared)<len(names):
-        tap=[t for t in names if free(t) and (not T[t].get("link") or free(T[t]["link"]))]
+        tap=[t for t in names if free(t) and (not T[t].get("link") or free(T[t]["link"]) )]
         if not tap: return False
-        w=[t for t in tap if wanted(t)]; bl=[t for t in tap if T[t]["c"]=="blank"]
+        want={s[0] for s in slots if s and s[2]<s[1]}
+        w=[t for t in tap if T[t]["c"] in want]; bl=[t for t in tap if T[t]["c"]=="blank"]
         if policy=="random": t=rng.choice(tap)
         elif policy=="careful": t=rng.choice(w or bl or tap)
         else:
-            claimed=[t for t in w if any(s and s[3]==secof[t][1] and s[0]==secof[t][0] for s in slots)]
-            nx=[t for t in tap if T[t]["c"] in q[:2]]; hd=[t for t in tap if T[t]["c"]!="blank" and secof[t] in spare]
-            t=rng.choice(claimed or w or bl or hd or nx or tap)
+            nx=[t for t in tap if T[t]["c"] in q[:2]]; hd=[t for t in tap if T[t]["c"] in spare]
+            t=rng.choice(w or bl or nx or hd or tap)
         group=[t]+([T[t]["link"]] if T[t].get("link") else [])
         for g in group:
-            cleared.add(g)
-            if T[g]["c"]=="blank": continue
-            c,sec=secof[g]
+            cleared.add(g); c=T[g]["c"]
+            if c=="blank": continue
             for _ in range(2 if T[g].get("thick") else 1):
-                s=next((s for s in slots if s and s[0]==c and s[3]==sec and s[2]<s[1]),None) or next((s for s in slots if s and s[0]==c and s[3] is None),None)
-                if s: put(s,c,sec)
+                s=next((s for s in slots if s and s[0]==c and s[2]<s[1]),None)
+                if s: s[2]+=1
                 else:
-                    spare.append((c,sec))
+                    spare.append(c)
                     if len(spare)>cap: return False
                 settle()
     return all(s is None for s in slots) and not spare
@@ -152,7 +135,7 @@ def choose(T,S,B,caps,nopen,target,rng,tries=110):
 out=[]; rng=random.Random(12)
 for i,spec in enumerate(SPECS):
     T,S,B,warn=build(spec); nopen=spec.get("open",2)
-    o,w,r,rs,pl,cap=choose(T,S,B,spec.get("spares",[spec.get("spare",3)]),nopen,TARGET[spec["diff"]],rng)
+    o,w,r,rs,pl,cap=choose(T,S,B,spec.get("spares",[spec.get("spare",3)]),nopen,spec.get("target",TARGET[spec["diff"]]),rng)
     cols=len(S)
     lab="friendly" if w>=90 else ("mixed" if w>=60 else "awkward")
     print(f"{i+1:2d} {spec['pic']:10s} {spec['cat']:18s} diff {spec['diff']} target {TARGET[spec['diff']]:3d} | careful {w:3d} planner {pl:3d} random {r:3d} rescue +{rs-w:3d} | {cols} colours {len(T)} tracks spare {cap} open {nopen} | {lab} {warn}")
