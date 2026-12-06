@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Stitch playable</title>
+<style>
+:root{--ink:#1d1c1a;--mute:#6b675e;--card:#ffffff;--line:#d9d5ca;--accent:#2f6fd0}
+@media (prefers-color-scheme:dark){:root{--ink:#f1efe9;--mute:#a6a299;--card:#1f2229;--line:#343844;--accent:#7fb0ff}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+/* 9:20 stage: 360x800 on desktop, fills the screen on a phone */
+.app{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.phone{position:relative;width:min(360px,100vw,calc(100dvh * 9 / 20));aspect-ratio:9/20;container-type:inline-size;overflow:hidden;background:#FBFAF6;border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+@media (max-width:520px){.phone{width:min(100vw,calc(100dvh * 9 / 20));border-radius:0;box-shadow:none}}
+.phone svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.phone[data-theme="paint"]{--hud-ink:#2b2924;--hud-btn:#ffffff;--hud-line:#e2ded3;--hud-fill:#F2B632;--hud-track:#e7e3d8}
+.phone[data-theme="lights"]{--hud-ink:#eef1ff;--hud-btn:#1a2346;--hud-line:#2c3866;--hud-fill:#FFC53D;--hud-track:#1c2648;background:#0E1630}
+.hud{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:2cqw;padding:3cqw 3.5cqw 0;color:var(--hud-ink);pointer-events:none}
+.hud>*{pointer-events:auto}
+.hgroup{display:flex;gap:2cqw}
+.hbtn{width:12.5cqw;height:12.5cqw;min-width:40px;min-height:40px;border-radius:50%;border:1px solid var(--hud-line);background:var(--hud-btn);color:var(--hud-ink);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.hbtn svg{position:static;width:52%;height:52%}
+.hbtn:active{transform:scale(.94)}
+.hmid{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.hlevel{font-weight:800;font-size:6cqw;letter-spacing:.01em}
+.htag{font-weight:700;font-size:3.4cqw;margin-top:.6cqw;padding:.4cqw 2.2cqw;border-radius:99px;background:var(--hud-track)}
+.htag.hard{background:#8B5BD6;color:#fff}
+.htag.vhard{background:#E8483A;color:#fff}
+.prog{position:absolute;z-index:2;top:17.5cqw;left:7cqw;right:7cqw;height:1.6cqw;border-radius:99px;background:var(--hud-track);overflow:hidden}
+.prog i{display:block;height:100%;width:0;border-radius:99px;background:var(--hud-fill);transition:width .45s cubic-bezier(.2,.9,.3,1)}
+.hit{cursor:pointer;outline:none}
+.hit:focus-visible{stroke:rgba(127,176,255,.55)}
+.pulse{animation:pulse .7s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%{transform:scale(1);opacity:1}100%{transform:scale(2.8);opacity:0}}
+.breathe{animation:breathe 1.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.14}50%{opacity:.42}}
+.warn{animation:breathe .8s ease-in-out infinite}
+.wake{animation:wake .55s ease-out 1}
+@keyframes wake{0%{stroke-width:16}}
+.slidein{animation:slidein .32s cubic-bezier(.2,1.4,.4,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes slidein{0%{transform:translateY(-16px) scale(.8);opacity:0}}
+.land{animation:land .34s cubic-bezier(.3,1.7,.5,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes land{0%{transform:scale(1.45)}}
+.charge{animation:charge .22s ease-in-out 1;transform-box:fill-box;transform-origin:center}
+@keyframes charge{50%{transform:scale(1.14)}}
+.bump{animation:bump .5s cubic-bezier(.3,1.5,.5,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.05)}100%{transform:scale(1)}}
+.ring{animation:ring .5s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
+@keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(3.4);opacity:0}}
+.spark{animation:spark .55s cubic-bezier(.15,.8,.3,1) 1 forwards}
+@keyframes spark{0%{transform:translate(0,0);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
+.grow{animation:grow .6s cubic-bezier(.2,1.3,.4,1) 1 backwards;transform-box:fill-box;transform-origin:center}
+@keyframes grow{0%{transform:scale(.55);opacity:0}}
+.linkb{animation:linkb 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes linkb{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
+</style>
+<main class="app">
+  <div class="phone" id="phone" data-theme="paint">
+    <svg id="board" viewBox="0 0 390 867" role="group" aria-label="Puzzle board"></svg>
+    <div class="hud">
+      <button class="hbtn" id="menuBtn" type="button" aria-label="Open test menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+      </button>
+      <div class="hmid" aria-live="polite">
+        <span class="hlevel" id="hudLevel">Level 1</span>
+        <span class="htag" id="hudTag">Easy</span>
+      </div>
+      <div class="hgroup">
+        <button class="hbtn" id="hintBtn" type="button" aria-label="Show a hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2.2h5c.1-1 .5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>
+        </button>
+        <button class="hbtn" id="restart" type="button" aria-label="Restart level">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="prog" role="progressbar" aria-label="Picture progress" aria-valuemin="0" aria-valuemax="100" id="prog"><i id="progFill"></i></div>
+
+<style>
+.over{position:absolute;inset:0;z-index:3;display:none;align-items:flex-end;justify-content:center;padding:5cqw;background:linear-gradient(to top,rgba(10,12,20,.72),rgba(10,12,20,0) 55%)}
+.over.on{display:flex}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.panel h2{margin:0;font-size:20px}
+.panel p{margin:0;font-size:14px;color:var(--mute)}
+.panel .row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer;flex:1 1 120px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary{color:#0b1220}}
+</style>
+    <div class="over" id="over">
+      <div class="panel">
+        <h2 id="overTitle"></h2>
+        <p id="overText"></p>
+        <div class="row">
+          <button id="rescue" type="button" class="btn">One more slot</button>
+          <button id="again" type="button" class="btn">Play again</button>
+          <button id="nextLv" type="button" class="btn primary">Next level</button>
+        </div>
+      </div>
+    </div>
+
+<style>
+.drawer{position:absolute;inset:0;z-index:6;background:var(--card);color:var(--ink);display:none;flex-direction:column;gap:12px;padding:14px;overflow:auto}
+.drawer.on{display:flex}
+.dhead{display:flex;align-items:center;justify-content:space-between}
+.dhead h2{margin:0;font-size:18px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+.field select{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
+.dev{border:2px solid var(--accent);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.devtop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lvl{font-size:20px;font-weight:800}
+.dname{font-size:14px;color:var(--mute);flex:1 1 auto}
+.diff{font-size:15px;font-weight:800;color:var(--accent)}
+.dbar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.dbar i{height:8px;border-radius:4px;background:var(--line)}
+.dbar i.on{background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.chip b{font-weight:600;color:var(--mute)}
+.test,.how{margin:0;font-size:14px}
+.how{color:var(--mute)}
+</style>
+    <div class="drawer" id="drawer" aria-label="Test menu">
+      <div class="dhead"><h2>Test menu</h2><button class="btn" id="closeDrawer" type="button" style="flex:0 0 auto">Back to game</button></div>
+      <label class="field" for="level">Level<select id="level"></select></label>
+      <label class="field" for="theme">Theme<select id="theme"><option value="paint">Paint fill</option><option value="lights">String lights</option></select></label>
+      <div class="dev" id="dev"></div>
+      <p class="how">Tap a bright track to clear it. Outlined slots show the colours needed now. Any other colour waits in a grey slot, and a full row of grey slots ends the level. The bulb shows a hint, which also appears after ten idle seconds.</p>
+      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code> or <code>&amp;dev=1</code> to the address.</p>
+    </div>
+  </div>
+</main>
+<script>
+const LEVELS=[{"num":1,"name":"Sun","cat":"Core","diff":1,"target":99,"scriptWin":100,"randomWin":100,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":3,"tracks":8,"test":"Tap a track, fill a slot, colour the picture. Nothing is held.","T":{"discA":{"c":"yellow","d":"M252 265.5 C247 293 223 313 195 313 C167 313 143 293 138 265.5"},"discB":{"c":"yellow","d":"M138 244.5 C143 217 167 197 195 197 C223 197 247 217 252 244.5"},"r1":{"c":"coral","d":"M238 180.5 L261 140.7"},"r2":{"c":"coral","d":"M152 180.5 L129 140.7"},"r3":{"c":"coral","d":"M238 329.5 L261 369.3"},"r4":{"c":"coral","d":"M152 329.5 L129 369.3"},"r5":{"c":"blue","d":"M281 255 L327 255"},"r6":{"c":"blue","d":"M109 255 L63 255"}},"BLOCK":{},"sections":{"yellow":[{"tracks":["discA","discB"],"fill":"M137 255 a58 58 0 1 0 116 0 a58 58 0 1 0 -116 0 Z","need":2}],"coral":[{"tracks":["r1","r2"],"fill":null,"need":2},{"tracks":["r3","r4"],"fill":null,"need":2}],"blue":[{"tracks":["r5","r6"],"fill":null,"need":2}]},"queue":["yellow","coral","coral","blue"]},{"num":2,"name":"Ice cream","cat":"Core","diff":1,"target":99,"scriptWin":100,"randomWin":100,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":3,"tracks":8,"test":"First held track: the scoop's beads sit on the cone.","T":{"coneTop":{"c":"brown","d":"M140 270 L250 270"},"coneV":{"c":"brown","d":"M262 284 L195 445 L128 284"},"scoopA":{"c":"coral","d":"M184.1 269 C156.8 264 137 240.9 137 214 C137 187.1 156.8 164 184.1 159"},"scoopB":{"c":"coral","d":"M205.9 159 C233.2 164 253 187.1 253 214 C253 240.9 233.2 264 205.9 269"},"cherryA":{"c":"yellow","d":"M214.3 126.5 C210.5 133.6 203.1 138 195 138 C186.9 138 179.5 133.6 175.7 126.5"},"cherryB":{"c":"yellow","d":"M175.7 105.5 C179.5 98.4 186.9 94 195 94 C203.1 94 210.5 98.4 214.3 105.5"},"waf1":{"c":"coral","d":"M165 300 L205 322"},"waf2":{"c":"coral","d":"M228 318 L190 385"}},"BLOCK":{"coneTop":["scoopA","scoopB"]},"sections":{"brown":[{"tracks":["coneTop","coneV"],"fill":"M128 270 L262 270 L195 445 Z","need":2}],"coral":[{"tracks":["scoopA","scoopB"],"fill":"M137 214 a58 56 0 1 0 116 0 a58 56 0 1 0 -116 0 Z","need":2},{"tracks":["waf1","waf2"],"fill":null,"need":2}],"yellow":[{"tracks":["cherryA","cherryB"],"fill":"M173 116 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z","need":2}]},"queue":["coral","coral","yellow","brown"]},{"num":3,"name":"Tree","cat":"Core","diff":1,"target":99,"scriptWin":100,"randomWin":98,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":3,"tracks":10,"test":"First use of a spare slot.","T":{"trunkTop":{"c":"brown","d":"M138 350 L252 350"},"trunkU":{"c":"brown","d":"M172 368 L172 470 L218 470 L218 368"},"crownA":{"c":"green","d":"M184.5 344.4 C135.8 338.4 99 292.6 99 238 C99 183.4 135.8 137.6 184.5 131.6"},"crownB":{"c":"green","d":"M205.5 131.6 C254.2 137.6 291 183.4 291 238 C291 292.6 254.2 338.4 205.5 344.4"},"apple1A":{"c":"coral","d":"M163.8 232.5 C160.3 237.8 154.4 241 148 241 C141.6 241 135.7 237.8 132.2 232.5"},"apple1B":{"c":"coral","d":"M132.2 211.5 C135.7 206.2 141.6 203 148 203 C154.4 203 160.3 206.2 163.8 211.5"},"apple2A":{"c":"coral","d":"M258.8 272.5 C255.3 277.8 249.4 281 243 281 C236.6 281 230.7 277.8 227.2 272.5"},"apple2B":{"c":"coral","d":"M227.2 251.5 C230.7 246.2 236.6 243 243 243 C249.4 243 255.3 246.2 258.8 251.5"},"grassL":{"c":"brown","d":"M55 482 L150 482"},"grassR":{"c":"brown","d":"M240 482 L335 482"}},"BLOCK":{"trunkTop":["crownA","crownB"]},"sections":{"brown":[{"tracks":["trunkTop","trunkU"],"fill":"M172 350 L218 350 L218 470 L172 470 Z","need":2},{"tracks":["grassL","grassR"],"fill":null,"need":2}],"green":[{"tracks":["crownA","crownB"],"fill":"M99 238 a96 107 0 1 0 192 0 a96 107 0 1 0 -192 0 Z","need":2}],"coral":[{"tracks":["apple1A","apple1B"],"fill":"M129 222 a19 19 0 1 0 38 0 a19 19 0 1 0 -38 0 Z","need":2},{"tracks":["apple2A","apple2B"],"fill":"M224 262 a19 19 0 1 0 38 0 a19 19 0 1 0 -38 0 Z","need":2}]},"queue":["coral","brown","coral","brown","green"]},{"num":4,"name":"Mushroom","cat":"Core","diff":2,"target":95,"scriptWin":100,"randomWin":81,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":3,"tracks":10,"test":"Two holders on one track.","T":{"dome":{"c":"coral","d":"M93.3 275.5 C103.5 221 145.9 182 195 182 C244.1 182 286.5 221 296.7 275.5"},"capBase":{"c":"coral","d":"M78 312 L312 312"},"stemL":{"c":"yellow","d":"M168 312 L156 455"},"stemR":{"c":"yellow","d":"M222 312 L234 455"},"spot1A":{"c":"violet","d":"M172 258.5 C168.4 264.4 161.9 268 155 268 C148.1 268 141.6 264.4 138 258.5"},"spot1B":{"c":"violet","d":"M138 237.5 C141.6 231.6 148.1 228 155 228 C161.9 228 168.4 231.6 172 237.5"},"spot2A":{"c":"violet","d":"M255.3 246.5 C251.5 253.6 244.1 258 236 258 C227.9 258 220.5 253.6 216.7 246.5"},"spot2B":{"c":"violet","d":"M216.7 225.5 C220.5 218.4 227.9 214 236 214 C244.1 214 251.5 218.4 255.3 225.5"},"grassL":{"c":"yellow","d":"M50 470 L135 470"},"grassR":{"c":"yellow","d":"M255 470 L340 470"}},"BLOCK":{"capBase":["stemL","stemR"]},"sections":{"coral":[{"tracks":["dome","capBase"],"fill":"M91 300 A104 118 0 0 1 299 300 L312 312 L78 312 Z","need":2}],"yellow":[{"tracks":["stemL","stemR"],"fill":"M168 312 L222 312 L234 455 L156 455 Z","need":2},{"tracks":["grassL","grassR"],"fill":null,"need":2}],"violet":[{"tracks":["spot1A","spot1B"],"fill":"M135 248 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 Z","need":2},{"tracks":["spot2A","spot2B"],"fill":"M214 236 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 Z","need":2}]},"queue":["violet","violet","yellow","coral","yellow"]},{"num":5,"name":"Snowman","cat":"Core","diff":3,"target":86,"scriptWin":90,"randomWin":46,"rescueGain":10,"order":"friendly","spare":3,"open":2,"colours":3,"tracks":12,"test":"First chain: head, then middle, then base.","T":{"baseA":{"c":"blue","d":"M266.2 410.5 C261 445.8 230.7 472 195 472 C159.3 472 129 445.8 123.8 410.5"},"baseB":{"c":"blue","d":"M123.8 389.5 C129 354.2 159.3 328 195 328 C230.7 328 261 354.2 266.2 389.5"},"midA":{"c":"coral","d":"M184.5 330.9 C160.7 326 143.5 305.3 143 281 C142.5 256.7 158.9 235.3 182.5 229.5 C206.1 223.7 230.6 235 241.5 256.7"},"midB":{"c":"coral","d":"M246.9 277 C248.4 302.7 230.8 325.7 205.5 330.9"},"headA":{"c":"blue","d":"M184.5 228.4 C173 224.9 164.1 216 160.6 204.5"},"headB":{"c":"blue","d":"M160.6 183.5 C165.6 167.1 181.5 156.5 198.5 158.2 C215.6 159.9 229.1 173.4 230.8 190.5 C232.5 207.5 221.9 223.4 205.5 228.4"},"armL":{"c":"violet","d":"M143 280 L82 246"},"armR":{"c":"violet","d":"M242 302 L306 318"},"scarf":{"c":"coral","d":"M138 232 L252 232"},"hatBrim":{"c":"coral","d":"M148 160 L242 160"},"hatL":{"c":"violet","d":"M166 146 L166 108 L184 108"},"hatR":{"c":"violet","d":"M224 146 L224 108 L206 108"}},"BLOCK":{"baseB":["midA","midB"],"midA":["headA","headB","armL"],"midB":["armR"],"scarf":["headA","headB"]},"sections":{"blue":[{"tracks":["baseA","baseB"],"fill":"M123 400 a72 72 0 1 0 144 0 a72 72 0 1 0 -144 0 Z","need":2},{"tracks":["headA","headB"],"fill":"M159 194 a36 36 0 1 0 72 0 a36 36 0 1 0 -72 0 Z","need":2}],"coral":[{"tracks":["midA","midB"],"fill":"M143 280 a52 52 0 1 0 104 0 a52 52 0 1 0 -104 0 Z","need":2},{"tracks":["scarf","hatBrim"],"fill":null,"need":2}],"violet":[{"tracks":["armL","armR"],"fill":null,"need":2},{"tracks":["hatL","hatR"],"fill":"M166 160 L166 108 L224 108 L224 160 Z","need":2}]},"queue":["coral","violet","coral","blue","blue","violet"]},{"num":6,"name":"Butterfly","cat":"Core","diff":2,"target":95,"scriptWin":100,"randomWin":79,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":12,"test":"Fourth colour arrives.","T":{"wingULA":{"c":"coral","d":"M189.7 246.5 C183.7 269.5 159.3 286 131 286 C102.7 286 78.3 269.5 72.3 246.5"},"wingULB":{"c":"coral","d":"M72.3 225.5 C78.3 202.5 102.7 186 131 186 C159.3 186 183.7 202.5 189.7 225.5"},"wingURA":{"c":"coral","d":"M278.6 187.1 C301.7 191.2 319.7 206.3 324.7 225.5"},"wingURB":{"c":"coral","d":"M324.7 246.5 C318.4 270.8 291.6 287.6 261.8 285.9 C232 284.1 208.3 264.4 206.1 239.5 C204 214.7 224.2 192.3 253.4 187.1"},"wingLLA":{"c":"yellow","d":"M123.9 372.6 C108.2 368.9 95.9 358.2 91.6 344.5"},"wingLLB":{"c":"yellow","d":"M91.6 323.5 C97.5 304.8 117.9 292.4 140.1 294.2 C162.3 295.9 179.8 311.2 181.8 330.5 C183.8 349.8 169.6 367.5 148.1 372.6"},"wingLRA":{"c":"yellow","d":"M290.4 344.5 C284.9 361.9 266.8 374 246 374 C225.2 374 207.1 361.9 201.6 344.5"},"wingLRB":{"c":"yellow","d":"M201.6 323.5 C207.1 306.1 225.2 294 246 294 C266.8 294 284.9 306.1 290.4 323.5"},"body1":{"c":"violet","d":"M195 205 L195 275"},"body2":{"c":"violet","d":"M195 296 L195 372"},"antL":{"c":"blue","d":"M185 180 Q165 140 137 140"},"antR":{"c":"blue","d":"M205 180 Q225 140 253 140"}},"BLOCK":{"body1":["wingULA","wingULB"],"body2":["wingLRA","wingLRB"]},"sections":{"coral":[{"tracks":["wingULA","wingULB"],"fill":"M71 236 a60 50 0 1 0 120 0 a60 50 0 1 0 -120 0 Z","need":2},{"tracks":["wingURA","wingURB"],"fill":"M206 236 a60 50 0 1 0 120 0 a60 50 0 1 0 -120 0 Z","need":2}],"yellow":[{"tracks":["wingLLA","wingLLB"],"fill":"M90 334 a46 40 0 1 0 92 0 a46 40 0 1 0 -92 0 Z","need":2},{"tracks":["wingLRA","wingLRB"],"fill":"M200 334 a46 40 0 1 0 92 0 a46 40 0 1 0 -92 0 Z","need":2}],"violet":[{"tracks":["body1","body2"],"fill":"M188 205 L202 205 L202 372 L188 372 Z","need":2}],"blue":[{"tracks":["antL","antR"],"fill":null,"need":2}]},"queue":["coral","blue","yellow","violet","coral","yellow"]},{"num":7,"name":"Cupcake","cat":"Core","diff":2,"target":95,"scriptWin":100,"randomWin":30,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":12,"test":"Two-step chain with four colours.","T":{"cupTop":{"c":"blue","d":"M132 332 L258 332"},"cupU":{"c":"blue","d":"M268 346 L240 455 L150 455 L122 346"},"frostA":{"c":"coral","d":"M180.9 331 C149.1 326.7 124.1 308.2 118.3 284.5"},"frostB":{"c":"coral","d":"M118.3 263.5 C125.4 234.7 160.4 214.3 199.7 216.1 C239.1 217.9 270.5 241.2 272.9 270.5 C275.2 299.7 247.9 325.7 209.1 331"},"cherryA":{"c":"violet","d":"M184.5 213.6 C176.2 209.6 171 201.2 171 192 C171 182.8 176.2 174.4 184.5 170.4"},"cherryB":{"c":"violet","d":"M205.5 170.4 C213.8 174.4 219 182.8 219 192 C219 201.2 213.8 209.6 205.5 213.6"},"stripeL":{"c":"yellow","d":"M172 352 L180 440"},"stripeR":{"c":"yellow","d":"M218 352 L210 440"},"sprk1":{"c":"yellow","d":"M150 262 L172 280"},"sprk2":{"c":"yellow","d":"M222 252 L244 270"},"plateL":{"c":"blue","d":"M70 470 L175 470"},"plateR":{"c":"blue","d":"M215 470 L320 470"}},"BLOCK":{"cupTop":["frostA","frostB"],"frostB":["cherryA","cherryB"]},"sections":{"blue":[{"tracks":["cupTop","cupU"],"fill":"M122 332 L268 332 L240 455 L150 455 Z","need":2},{"tracks":["plateL","plateR"],"fill":null,"need":2}],"coral":[{"tracks":["frostA","frostB"],"fill":"M117 274 a78 58 0 1 0 156 0 a78 58 0 1 0 -156 0 Z","need":2}],"violet":[{"tracks":["cherryA","cherryB"],"fill":"M171 192 a24 24 0 1 0 48 0 a24 24 0 1 0 -48 0 Z","need":2}],"yellow":[{"tracks":["stripeL","stripeR"],"fill":null,"need":2},{"tracks":["sprk1","sprk2"],"fill":null,"need":2}]},"queue":["violet","blue","blue","yellow","coral","yellow"]},{"num":8,"name":"Car","cat":"Core","diff":3,"target":86,"scriptWin":100,"randomWin":80,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":12,"test":"Order pressure begins: needed colours are sometimes held.","T":{"carBottom":{"c":"coral","d":"M85 400 L305 400"},"carTop":{"c":"coral","d":"M318 386 L318 330 L72 330 L72 386"},"wheelLA":{"c":"violet","d":"M121.5 452 C110.9 447.7 104 437.4 104 426 C104 414.6 110.9 404.3 121.5 400"},"wheelLB":{"c":"violet","d":"M142.5 400 C153.1 404.3 160 414.6 160 426 C160 437.4 153.1 447.7 142.5 452"},"wheelRA":{"c":"violet","d":"M247.5 452 C236.9 447.7 230 437.4 230 426 C230 414.6 236.9 404.3 247.5 400"},"wheelRB":{"c":"violet","d":"M268.5 400 C279.1 404.3 286 414.6 286 426 C286 437.4 279.1 447.7 268.5 452"},"cabL":{"c":"blue","d":"M124 330 L152 268 L186 268"},"cabR":{"c":"blue","d":"M206 268 L240 268 L270 330"},"roadL":{"c":"yellow","d":"M35 482 L165 482"},"roadR":{"c":"yellow","d":"M225 482 L355 482"},"cloud1":{"c":"blue","d":"M60 150 Q85 118 110 150 Q135 118 160 150"},"cloud2":{"c":"blue","d":"M230 190 Q255 158 280 190 Q305 158 330 190"}},"BLOCK":{"carBottom":["wheelLA","wheelLB","wheelRA","wheelRB"],"carTop":["cabL","cabR"]},"sections":{"coral":[{"tracks":["carBottom","carTop"],"fill":"M72 330 L318 330 L318 400 L72 400 Z","need":2}],"violet":[{"tracks":["wheelLA","wheelLB"],"fill":"M104 426 a28 28 0 1 0 56 0 a28 28 0 1 0 -56 0 Z","need":2},{"tracks":["wheelRA","wheelRB"],"fill":"M230 426 a28 28 0 1 0 56 0 a28 28 0 1 0 -56 0 Z","need":2}],"blue":[{"tracks":["cabL","cabR"],"fill":"M124 330 L152 268 L240 268 L270 330 Z","need":2},{"tracks":["cloud1","cloud2"],"fill":null,"need":2}],"yellow":[{"tracks":["roadL","roadR"],"fill":null,"need":2}]},"queue":["blue","violet","yellow","coral","violet","blue"]},{"num":9,"name":"Rocket","cat":"Core","diff":3,"target":86,"scriptWin":77,"randomWin":23,"rescueGain":12,"order":"mixed","spare":3,"open":2,"colours":4,"tracks":14,"test":"Wider board, 14 tracks.","T":{"hullA":{"c":"blue","d":"M184.5 359.7 C160.3 349 143 303.1 143 250 C143 196.9 160.3 151 184.5 140.3"},"hullB":{"c":"blue","d":"M205.5 140.3 C229.7 151 247 196.9 247 250 C247 303.1 229.7 349 205.5 359.7"},"finL":{"c":"coral","d":"M149 300 L100 376 L163 338"},"finR":{"c":"coral","d":"M241 300 L290 376 L227 338"},"windowA":{"c":"violet","d":"M217.7 224.5 C213.6 233.3 204.7 239 195 239 C185.3 239 176.4 233.3 172.3 224.5"},"windowB":{"c":"violet","d":"M172.3 203.5 C176.4 194.7 185.3 189 195 189 C204.7 189 213.6 194.7 217.7 203.5"},"flameL":{"c":"yellow","d":"M176 376 Q160 425 188 462"},"flameR":{"c":"yellow","d":"M214 376 Q232 420 208 448"},"band1":{"c":"coral","d":"M146 282 L244 282"},"band2":{"c":"coral","d":"M154 318 L236 318"},"star1":{"c":"blue","d":"M60 130 L96 130"},"star2":{"c":"blue","d":"M300 190 L336 190"},"moonA":{"c":"yellow","d":"M333.8 105.5 C329.6 114.9 320.3 121 310 121 C299.7 121 290.4 114.9 286.2 105.5"},"moonB":{"c":"yellow","d":"M286.2 84.5 C290.4 75.1 299.7 69 310 69 C320.3 69 329.6 75.1 333.8 84.5"}},"BLOCK":{"hullA":["finL","band1","band2"],"hullB":["finR","band1","band2"]},"sections":{"blue":[{"tracks":["hullA","hullB"],"fill":"M143 250 a52 112 0 1 0 104 0 a52 112 0 1 0 -104 0 Z","need":2},{"tracks":["star1","star2"],"fill":null,"need":2}],"coral":[{"tracks":["finL","finR"],"fill":"M149 300 L100 376 L163 338 Z M241 300 L290 376 L227 338 Z","need":2},{"tracks":["band1","band2"],"fill":null,"need":2}],"violet":[{"tracks":["windowA","windowB"],"fill":"M170 214 a25 25 0 1 0 50 0 a25 25 0 1 0 -50 0 Z","need":2}],"yellow":[{"tracks":["flameL","flameR"],"fill":"M176 372 Q160 425 195 470 Q232 420 214 372 Z","need":2},{"tracks":["moonA","moonB"],"fill":"M284 95 a26 26 0 1 0 52 0 a26 26 0 1 0 -52 0 Z","need":2}]},"queue":["coral","blue","yellow","blue","yellow","violet","coral"]},{"num":10,"name":"Castle","cat":"Core","diff":5,"target":62,"scriptWin":64,"randomWin":14,"rescueGain":18,"order":"mixed","spare":3,"open":2,"colours":4,"tracks":14,"test":"First hard level: awkward section order on a deep chain.","T":{"wallTop":{"c":"green","d":"M76 300 L314 300"},"wallU":{"c":"green","d":"M300 316 L300 455 L90 455 L90 316"},"towerL":{"c":"coral","d":"M102 300 L102 204 L150 204 L150 300"},"towerR":{"c":"coral","d":"M240 300 L240 204 L288 204 L288 300"},"roofL":{"c":"violet","d":"M110 204 L126 152 L142 204"},"roofR":{"c":"violet","d":"M248 204 L264 152 L280 204"},"flagL":{"c":"yellow","d":"M126 156 L126 104 L152 116"},"flagR":{"c":"yellow","d":"M264 156 L264 104 L290 116"},"door":{"c":"yellow","d":"M176 455 L176 396 Q195 370 214 396 L214 455"},"moat":{"c":"yellow","d":"M50 482 Q120 462 195 482 Q270 502 340 482"},"keep":{"c":"coral","d":"M170 300 L170 244 L220 244 L220 300"},"bird":{"c":"coral","d":"M165 150 Q180 132 195 150 Q210 132 225 150"},"cloud1":{"c":"violet","d":"M26 120 Q46 94 66 120 Q86 94 106 120"},"cloud2":{"c":"violet","d":"M250 90 Q270 64 290 90 Q310 64 330 90"}},"BLOCK":{"wallTop":["towerL","towerR","keep"],"wallU":["door"],"towerL":["roofL"],"towerR":["roofR"],"roofL":["flagL"],"roofR":["flagR"]},"sections":{"green":[{"tracks":["wallTop","wallU"],"fill":"M90 300 L300 300 L300 455 L90 455 Z","need":2}],"coral":[{"tracks":["towerL","towerR"],"fill":"M102 300 L102 204 L150 204 L150 300 Z M240 300 L240 204 L288 204 L288 300 Z","need":2},{"tracks":["keep","bird"],"fill":"M170 300 L170 244 L220 244 L220 300 Z","need":2}],"violet":[{"tracks":["roofL","roofR"],"fill":"M102 204 L126 146 L150 204 Z M240 204 L264 146 L288 204 Z","need":2},{"tracks":["cloud1","cloud2"],"fill":null,"need":2}],"yellow":[{"tracks":["flagL","flagR"],"fill":null,"need":2},{"tracks":["door","moat"],"fill":"M176 455 L176 396 Q195 370 214 396 L214 455 Z","need":2}]},"queue":["yellow","green","violet","violet","coral","yellow","coral"]},{"num":11,"name":"Flower","cat":"Blank tracks","diff":2,"target":95,"scriptWin":100,"randomWin":100,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":10,"test":"Rope tracks vanish when tapped and fill no slot.","T":{"stem":{"c":"blank","d":"M195 478 L195 304"},"ground":{"c":"violet","d":"M85 486 Q195 470 305 486"},"leafL":{"c":"green","d":"M195 425 Q135 405 112 350"},"leafR":{"c":"green","d":"M195 392 Q258 372 282 318"},"centre":{"c":"yellow","d":"M186 280 Q168 272 168 250 Q168 222 195 222 Q222 222 222 250 Q222 272 204 280"},"bee":{"c":"yellow","d":"M292 118 Q307 100 322 118 Q337 136 352 118"},"petalL":{"c":"coral","d":"M169 240 Q92 198 72 250 Q92 302 171 262"},"petalR":{"c":"coral","d":"M221 240 Q298 198 318 250 Q298 302 219 262"},"petalT":{"c":"violet","d":"M184 224 Q146 150 195 126 Q244 150 206 224"},"cloud":{"c":"blank","d":"M40 110 Q60 84 80 110 Q100 84 120 110"}},"BLOCK":{"stem":["leafL","leafR"],"ground":["stem"],"centre":["petalL","petalR","petalT"]},"sections":{"violet":[{"tracks":["ground","petalT"],"fill":"M184 224 Q146 150 195 126 Q244 150 206 224 Z M85 486 Q195 470 305 486 L305 498 L85 498 Z","need":2}],"green":[{"tracks":["leafL","leafR"],"fill":"M195 425 Q135 405 112 350 Q170 370 195 425 Z M195 392 Q258 372 282 318 Q225 335 195 392 Z","need":2}],"yellow":[{"tracks":["centre","bee"],"fill":"M168 250 Q168 222 195 222 Q222 222 222 250 Q222 280 195 280 Q168 280 168 250 Z M292 118 Q307 100 322 118 Q337 136 352 118 Q337 128 322 118 Q307 108 292 118 Z","need":2}],"coral":[{"tracks":["petalL","petalR"],"fill":"M169 240 Q92 198 72 250 Q92 302 171 262 Z M221 240 Q298 198 318 250 Q298 302 219 262 Z","need":2}]},"queue":["coral","violet","yellow","green"]},{"num":12,"name":"House","cat":"Blank tracks","diff":5,"target":62,"scriptWin":56,"randomWin":4,"rescueGain":22,"order":"awkward","spare":3,"open":2,"colours":5,"tracks":12,"test":"A rope track holds a coloured one; clearing it is free.","T":{"roofL":{"c":"coral","d":"M55 222 L186 104"},"roofR":{"c":"coral","d":"M204 104 L335 222"},"wallL":{"c":"blue","d":"M85 245 L85 455"},"wallR":{"c":"blue","d":"M305 245 L305 455"},"floor":{"c":"brown","d":"M60 455 L330 455"},"eave":{"c":"brown","d":"M70 240 L320 240"},"door":{"c":"violet","d":"M170 455 L170 365 Q195 340 220 365 L220 455"},"chim":{"c":"violet","d":"M255 150 L255 95 L290 95 L290 181"},"winL":{"c":"yellow","d":"M110 300 L150 300 L150 340 L110 340 L110 318"},"winR":{"c":"yellow","d":"M240 300 L280 300 L280 340 L240 340 L240 318"},"smoke":{"c":"blank","d":"M272 92 Q258 72 272 56 Q286 40 272 24"},"cloud":{"c":"blank","d":"M40 90 Q60 62 80 90 Q100 62 120 90"}},"BLOCK":{"roofR":["chim"],"floor":["wallL","wallR","door"],"eave":["wallL","wallR"],"chim":["smoke"]},"sections":{"coral":[{"tracks":["roofL","roofR"],"fill":"M55 222 L195 96 L335 222 Z","need":2}],"blue":[{"tracks":["wallL","wallR"],"fill":"M85 240 L305 240 L305 455 L85 455 Z","need":2}],"brown":[{"tracks":["floor","eave"],"fill":"M60 455 L330 455 L330 475 L60 475 Z M70 232 L320 232 L320 248 L70 248 Z","need":2}],"violet":[{"tracks":["door","chim"],"fill":"M170 455 L170 365 Q195 340 220 365 L220 455 Z M255 150 L255 95 L290 95 L290 181 Z","need":2}],"yellow":[{"tracks":["winL","winR"],"fill":"M110 300 H150 V340 H110 Z M240 300 H280 V340 H240 Z","need":2}]},"queue":["coral","brown","violet","yellow","blue"]},{"num":13,"name":"Fish","cat":"Two spare slots","diff":5,"target":62,"scriptWin":51,"randomWin":2,"rescueGain":21,"order":"awkward","spare":2,"open":2,"colours":6,"tracks":12,"test":"Only two spare slots.","T":{"top":{"c":"blue","d":"M90 250 Q200 140 310 250"},"bottom":{"c":"blue","d":"M100 275 Q200 370 300 275"},"tail":{"c":"coral","d":"M286 229 L360 195 L360 320 L280 292"},"stripe":{"c":"coral","d":"M200 195 Q216 258 200 322"},"finT":{"c":"yellow","d":"M170 199 Q208 128 240 202"},"finB":{"c":"yellow","d":"M180 321 Q205 378 230 318"},"eye":{"c":"violet","d":"M108 252 Q108 242 118 242 Q128 242 128 252 Q128 262 118 262"},"gill":{"c":"violet","d":"M150 206 Q136 258 150 311"},"bub1":{"c":"green","d":"M48 200 Q48 184 64 184 Q80 184 80 200 Q80 216 64 216"},"bub2":{"c":"green","d":"M28 140 Q28 128 40 128 Q52 128 52 140 Q52 152 40 152"},"weed1":{"c":"brown","d":"M130 485 Q108 445 130 405 Q150 372 126 297"},"weed2":{"c":"brown","d":"M330 485 Q352 448 338 410 Q326 372 360 300"}},"BLOCK":{"top":["tail","stripe","finT","gill"],"bottom":["tail","stripe","finB","gill","weed1"],"tail":["weed2"]},"sections":{"blue":[{"tracks":["top","bottom"],"fill":"M90 250 Q200 140 310 250 L300 275 Q200 370 100 275 Z","need":2}],"coral":[{"tracks":["tail","stripe"],"fill":"M286 229 L360 195 L360 320 L280 292 Z M193 195 Q209 258 193 322 L207 322 Q223 258 207 195 Z","need":2}],"yellow":[{"tracks":["finT","finB"],"fill":"M170 199 Q208 128 240 202 Z M180 321 Q205 378 230 318 Z","need":2}],"violet":[{"tracks":["eye","gill"],"fill":"M108 252 Q108 242 118 242 Q128 242 128 252 Q128 262 118 262 Q108 262 108 252 Z M146 206 Q132 258 146 311 L154 311 Q140 258 154 206 Z","need":2}],"green":[{"tracks":["bub1","bub2"],"fill":"M48 200 Q48 184 64 184 Q80 184 80 200 Q80 216 64 216 Q48 216 48 200 Z M28 140 Q28 128 40 128 Q52 128 52 140 Q52 152 40 152 Q28 152 28 140 Z","need":2}],"brown":[{"tracks":["weed1","weed2"],"fill":"M124 485 Q102 445 124 405 Q144 372 120 297 L132 297 Q156 372 136 405 Q114 445 136 485 Z M324 485 Q346 448 332 410 Q320 372 354 300 L366 300 Q332 372 344 410 Q358 448 336 485 Z","need":2}]},"queue":["yellow","coral","violet","blue","green","brown"]},{"num":14,"name":"Sailboat","cat":"Two spare slots","diff":6,"target":52,"scriptWin":55,"randomWin":1,"rescueGain":20,"order":"awkward","spare":2,"open":2,"colours":6,"tracks":12,"test":"Two spare slots with an awkward order.","T":{"hull":{"c":"brown","d":"M70 382 Q195 470 320 382"},"deck":{"c":"brown","d":"M55 365 L335 365"},"mast":{"c":"violet","d":"M195 365 L195 62"},"wave1":{"c":"violet","d":"M30 462 Q60 442 90 462 Q120 482 150 462"},"sailL":{"c":"blue","d":"M190 114 Q95 210 82 348"},"sailR":{"c":"blue","d":"M200 132 Q292 230 298 348"},"boomL":{"c":"green","d":"M62 348 L195 348"},"boomR":{"c":"green","d":"M195 330 L318 348"},"flag":{"c":"coral","d":"M242 62 L242 88 L198 88"},"bird":{"c":"coral","d":"M50 120 Q65 102 80 120 Q95 102 110 120"},"sun":{"c":"yellow","d":"M285 78 Q318 40 350 78"},"wave2":{"c":"yellow","d":"M235 470 Q265 450 295 470 Q325 490 355 470"}},"BLOCK":{"deck":["mast"],"mast":["sailL","sailR","boomL","boomR","flag"],"boomL":["sailL"],"boomR":["sailR"]},"sections":{"brown":[{"tracks":["hull","deck"],"fill":"M55 365 L335 365 L320 382 Q195 470 70 382 Z","need":2}],"violet":[{"tracks":["mast","wave1"],"fill":"M191 62 H199 V365 H191 Z M30 462 Q60 442 90 462 Q120 482 150 462 L150 492 L30 492 Z","need":2}],"blue":[{"tracks":["sailL","sailR"],"fill":"M190 114 Q95 210 82 348 L190 348 Z M200 132 Q292 230 298 348 L200 348 Z","need":2}],"green":[{"tracks":["boomL","boomR"],"fill":"M62 343 H195 V353 H62 Z M195 325 L318 343 L318 353 L195 335 Z","need":2}],"coral":[{"tracks":["flag","bird"],"fill":"M198 62 L242 62 L242 88 L198 88 Z M50 120 Q65 102 80 120 Q95 102 110 120 Q80 132 50 120 Z","need":2}],"yellow":[{"tracks":["sun","wave2"],"fill":"M285 78 Q318 40 350 78 Z M235 470 Q265 450 295 470 Q325 490 355 470 L355 494 L235 494 Z","need":2}]},"queue":["green","blue","brown","violet","coral","yellow"]},{"num":15,"name":"Cupcake","cat":"Thick tracks","diff":3,"target":86,"scriptWin":100,"randomWin":80,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":12,"test":"A thick track counts as two beads.","T":{"cupTop":{"c":"blue","d":"M132 332 L258 332"},"cupU":{"c":"blue","d":"M268 346 L240 455 L150 455 L122 346"},"frostA":{"c":"coral","d":"M180.9 331 C149.1 326.7 124.1 308.2 118.3 284.5"},"frostB":{"c":"coral","d":"M118.3 263.5 C125.4 234.7 160.4 214.3 199.7 216.1 C239.1 217.9 270.5 241.2 272.9 270.5 C275.2 299.7 247.9 325.7 209.1 331"},"cherryA":{"c":"violet","d":"M184.5 213.6 C176.2 209.6 171 201.2 171 192 C171 182.8 176.2 174.4 184.5 170.4"},"cherryB":{"c":"violet","d":"M205.5 170.4 C213.8 174.4 219 182.8 219 192 C219 201.2 213.8 209.6 205.5 213.6"},"stripeL":{"c":"yellow","d":"M172 352 L180 440","thick":true},"stripeR":{"c":"yellow","d":"M218 352 L210 440","thick":true},"sprk1":{"c":"yellow","d":"M150 262 L172 280"},"sprk2":{"c":"yellow","d":"M222 252 L244 270"},"plateL":{"c":"blue","d":"M70 470 L175 470"},"plateR":{"c":"blue","d":"M215 470 L320 470"}},"BLOCK":{"cupTop":["frostA","frostB"],"frostB":["cherryA","cherryB"]},"sections":{"blue":[{"tracks":["cupTop","cupU"],"fill":"M122 332 L268 332 L240 455 L150 455 Z","need":2},{"tracks":["plateL","plateR"],"fill":null,"need":2}],"coral":[{"tracks":["frostA","frostB"],"fill":"M117 274 a78 58 0 1 0 156 0 a78 58 0 1 0 -156 0 Z","need":2}],"violet":[{"tracks":["cherryA","cherryB"],"fill":"M171 192 a24 24 0 1 0 48 0 a24 24 0 1 0 -48 0 Z","need":2}],"yellow":[{"tracks":["stripeL"],"fill":null,"need":2},{"tracks":["stripeR"],"fill":null,"need":2},{"tracks":["sprk1","sprk2"],"fill":null,"need":2}]},"queue":["yellow","violet","blue","yellow","coral","blue","yellow"]},{"num":16,"name":"Cat","cat":"Thick tracks","diff":6,"target":52,"scriptWin":43,"randomWin":0,"rescueGain":26,"order":"awkward","spare":3,"open":2,"colours":6,"tracks":14,"test":"Thick tracks fill two spare slots when not needed.","T":{"head":{"c":"violet","d":"M150 330 Q110 300 110 250 Q110 180 195 180 Q280 180 280 250 Q280 300 240 330"},"thread":{"c":"violet","d":"M302 426 Q262 444 240 410 Q225 380 196 367"},"earL":{"c":"coral","d":"M118 214 L108 138 L164 183"},"earR":{"c":"coral","d":"M272 214 L282 138 L226 183"},"eyeL":{"c":"green","d":"M148 246 Q160 228 172 246"},"eyeR":{"c":"brown","d":"M218 246 Q230 228 242 246"},"nose":{"c":"brown","d":"M185 268 L205 268 L195 299"},"mouth":{"c":"green","d":"M165 298 Q180 316 195 302 Q210 316 225 298"},"wL1":{"c":"yellow","d":"M113 273 L52 258","thick":true},"wL2":{"c":"yellow","d":"M120 295 L58 312"},"wR1":{"c":"yellow","d":"M277 273 L338 258","thick":true},"wR2":{"c":"yellow","d":"M270 295 L332 312"},"ball":{"c":"blue","d":"M352 430 Q352 446 326 446 Q300 446 300 420 Q300 394 326 394 Q346 394 351 408"},"chin":{"c":"blue","d":"M140 348 Q195 384 250 348"}},"BLOCK":{"head":["earL","earR","wL1","wL2","wR1","wR2"],"mouth":["nose"],"ball":["thread"],"chin":["thread"]},"sections":{"violet":[{"tracks":["head","thread"],"fill":"M150 330 Q110 300 110 250 Q110 180 195 180 Q280 180 280 250 Q280 300 240 330 Q195 350 150 330 Z","need":2}],"coral":[{"tracks":["earL","earR"],"fill":"M118 214 L108 138 L164 183 Z M272 214 L282 138 L226 183 Z","need":2}],"green":[{"tracks":["eyeL","mouth"],"fill":"M148 246 Q160 228 172 246 Q160 258 148 246 Z M165 298 Q180 316 195 302 Q210 316 225 298 Q195 332 165 298 Z","need":2}],"brown":[{"tracks":["eyeR","nose"],"fill":"M218 246 Q230 228 242 246 Q230 258 218 246 Z M185 268 L205 268 L195 299 Z","need":2}],"yellow":[{"tracks":["wL1"],"fill":"M52 250 L113 268 L113 278 L52 266 Z","need":2},{"tracks":["wL2"],"fill":"M58 304 L120 290 L120 300 L58 320 Z","need":1},{"tracks":["wR1"],"fill":"M338 250 L277 268 L277 278 L338 266 Z","need":2},{"tracks":["wR2"],"fill":"M332 304 L270 290 L270 300 L332 320 Z","need":1}],"blue":[{"tracks":["ball","chin"],"fill":"M300 420 Q300 394 326 394 Q352 394 352 420 Q352 446 326 446 Q300 446 300 420 Z M140 348 Q195 384 250 348 Q195 416 140 348 Z","need":2}]},"queue":["blue","coral","yellow","green","violet","yellow","brown","yellow","yellow"]},{"num":17,"name":"Car","cat":"Mixed dot counts","diff":4,"target":78,"scriptWin":100,"randomWin":62,"rescueGain":0,"order":"friendly","spare":3,"open":2,"colours":4,"tracks":12,"test":"Slots need one, two or three beads.","T":{"carBottom":{"c":"coral","d":"M85 400 L305 400"},"carTop":{"c":"coral","d":"M318 386 L318 330 L72 330 L72 386"},"wheelLA":{"c":"violet","d":"M121.5 452 C110.9 447.7 104 437.4 104 426 C104 414.6 110.9 404.3 121.5 400"},"wheelLB":{"c":"violet","d":"M142.5 400 C153.1 404.3 160 414.6 160 426 C160 437.4 153.1 447.7 142.5 452"},"wheelRA":{"c":"violet","d":"M247.5 452 C236.9 447.7 230 437.4 230 426 C230 414.6 236.9 404.3 247.5 400"},"wheelRB":{"c":"violet","d":"M268.5 400 C279.1 404.3 286 414.6 286 426 C286 437.4 279.1 447.7 268.5 452"},"cabL":{"c":"blue","d":"M124 330 L152 268 L186 268"},"cabR":{"c":"blue","d":"M206 268 L240 268 L270 330"},"roadL":{"c":"yellow","d":"M35 482 L165 482"},"roadR":{"c":"yellow","d":"M225 482 L355 482"},"cloud1":{"c":"blue","d":"M60 150 Q85 118 110 150 Q135 118 160 150"},"cloud2":{"c":"blue","d":"M230 190 Q255 158 280 190 Q305 158 330 190"}},"BLOCK":{"carBottom":["wheelLA","wheelLB","wheelRA","wheelRB"],"carTop":["cabL","cabR"]},"sections":{"coral":[{"tracks":["carBottom","carTop"],"fill":"M72 330 L318 330 L318 400 L72 400 Z","need":2}],"violet":[{"tracks":["wheelLA","wheelLB","wheelRA"],"fill":"M104 426 a28 28 0 1 0 56 0 a28 28 0 1 0 -56 0 Z M230 426 a28 28 0 1 0 56 0 a28 28 0 1 0 -56 0 Z","need":3},{"tracks":["wheelRB"],"fill":null,"need":1}],"blue":[{"tracks":["cabL"],"fill":"M124 330 L152 268 L240 268 L270 330 Z","need":1},{"tracks":["cabR","cloud1","cloud2"],"fill":null,"need":3}],"yellow":[{"tracks":["roadL","roadR"],"fill":null,"need":2}]},"queue":["blue","blue","yellow","violet","violet","coral"]},{"num":18,"name":"Castle","cat":"Mixed dot counts","diff":6,"target":52,"scriptWin":43,"randomWin":12,"rescueGain":23,"order":"awkward","spare":3,"open":2,"colours":4,"tracks":14,"test":"Three-bead slots keep a colour open longer.","T":{"wallTop":{"c":"green","d":"M76 300 L314 300"},"wallU":{"c":"green","d":"M300 316 L300 455 L90 455 L90 316"},"towerL":{"c":"coral","d":"M102 300 L102 204 L150 204 L150 300"},"towerR":{"c":"coral","d":"M240 300 L240 204 L288 204 L288 300"},"roofL":{"c":"violet","d":"M110 204 L126 152 L142 204"},"roofR":{"c":"violet","d":"M248 204 L264 152 L280 204"},"flagL":{"c":"yellow","d":"M126 156 L126 104 L152 116"},"flagR":{"c":"yellow","d":"M264 156 L264 104 L290 116"},"door":{"c":"yellow","d":"M176 455 L176 396 Q195 370 214 396 L214 455"},"moat":{"c":"yellow","d":"M50 482 Q120 462 195 482 Q270 502 340 482"},"keep":{"c":"coral","d":"M170 300 L170 244 L220 244 L220 300"},"bird":{"c":"coral","d":"M165 150 Q180 132 195 150 Q210 132 225 150"},"cloud1":{"c":"violet","d":"M26 120 Q46 94 66 120 Q86 94 106 120"},"cloud2":{"c":"violet","d":"M250 90 Q270 64 290 90 Q310 64 330 90"}},"BLOCK":{"wallTop":["towerL","towerR","keep"],"wallU":["door"],"towerL":["roofL"],"towerR":["roofR"],"roofL":["flagL"],"roofR":["flagR"]},"sections":{"green":[{"tracks":["wallTop","wallU"],"fill":"M90 300 L300 300 L300 455 L90 455 Z","need":2}],"coral":[{"tracks":["towerL"],"fill":"M102 300 L102 204 L150 204 L150 300 Z M240 300 L240 204 L288 204 L288 300 Z","need":1},{"tracks":["towerR","keep","bird"],"fill":"M170 300 L170 244 L220 244 L220 300 Z","need":3}],"violet":[{"tracks":["roofL"],"fill":"M102 204 L126 146 L150 204 Z M240 204 L264 146 L288 204 Z","need":1},{"tracks":["roofR"],"fill":null,"need":1},{"tracks":["cloud1","cloud2"],"fill":null,"need":2}],"yellow":[{"tracks":["flagL","flagR","door"],"fill":"M176 455 L176 396 Q195 370 214 396 L214 455 Z","need":3},{"tracks":["moat"],"fill":null,"need":1}]},"queue":["coral","violet","violet","violet","coral","yellow","yellow","green"]},{"num":19,"name":"Rocket","cat":"One outlined slot","diff":7,"target":38,"scriptWin":46,"randomWin":5,"rescueGain":54,"order":"awkward","spare":3,"open":1,"colours":4,"tracks":14,"test":"Only one colour is needed at a time.","T":{"hullA":{"c":"blue","d":"M184.5 359.7 C160.3 349 143 303.1 143 250 C143 196.9 160.3 151 184.5 140.3"},"hullB":{"c":"blue","d":"M205.5 140.3 C229.7 151 247 196.9 247 250 C247 303.1 229.7 349 205.5 359.7"},"finL":{"c":"coral","d":"M149 300 L100 376 L163 338"},"finR":{"c":"coral","d":"M241 300 L290 376 L227 338"},"windowA":{"c":"violet","d":"M217.7 224.5 C213.6 233.3 204.7 239 195 239 C185.3 239 176.4 233.3 172.3 224.5"},"windowB":{"c":"violet","d":"M172.3 203.5 C176.4 194.7 185.3 189 195 189 C204.7 189 213.6 194.7 217.7 203.5"},"flameL":{"c":"yellow","d":"M176 376 Q160 425 188 462"},"flameR":{"c":"yellow","d":"M214 376 Q232 420 208 448"},"band1":{"c":"coral","d":"M146 282 L244 282"},"band2":{"c":"coral","d":"M154 318 L236 318"},"star1":{"c":"blue","d":"M60 130 L96 130"},"star2":{"c":"blue","d":"M300 190 L336 190"},"moonA":{"c":"yellow","d":"M333.8 105.5 C329.6 114.9 320.3 121 310 121 C299.7 121 290.4 114.9 286.2 105.5"},"moonB":{"c":"yellow","d":"M286.2 84.5 C290.4 75.1 299.7 69 310 69 C320.3 69 329.6 75.1 333.8 84.5"}},"BLOCK":{"hullA":["finL","band1","band2"],"hullB":["finR","band1","band2"]},"sections":{"blue":[{"tracks":["hullA","hullB"],"fill":"M143 250 a52 112 0 1 0 104 0 a52 112 0 1 0 -104 0 Z","need":2},{"tracks":["star1","star2"],"fill":null,"need":2}],"coral":[{"tracks":["finL","finR"],"fill":"M149 300 L100 376 L163 338 Z M241 300 L290 376 L227 338 Z","need":2},{"tracks":["band1","band2"],"fill":null,"need":2}],"violet":[{"tracks":["windowA","windowB"],"fill":"M170 214 a25 25 0 1 0 50 0 a25 25 0 1 0 -50 0 Z","need":2}],"yellow":[{"tracks":["flameL","flameR"],"fill":"M176 372 Q160 425 195 470 Q232 420 214 372 Z","need":2},{"tracks":["moonA","moonB"],"fill":"M284 95 a26 26 0 1 0 52 0 a26 26 0 1 0 -52 0 Z","need":2}]},"queue":["yellow","coral","blue","violet","blue","coral","yellow"]},{"num":20,"name":"House","cat":"One outlined slot","diff":8,"target":30,"scriptWin":26,"randomWin":0,"rescueGain":26,"order":"awkward","spare":3,"open":1,"colours":6,"tracks":12,"test":"One outlined slot on a chained board.","T":{"roofL":{"c":"coral","d":"M55 222 L186 104"},"roofR":{"c":"coral","d":"M204 104 L335 222"},"wallL":{"c":"blue","d":"M85 245 L85 455"},"wallR":{"c":"blue","d":"M305 245 L305 455"},"floor":{"c":"brown","d":"M60 455 L330 455"},"eave":{"c":"brown","d":"M70 240 L320 240"},"door":{"c":"violet","d":"M170 455 L170 365 Q195 340 220 365 L220 455"},"chim":{"c":"violet","d":"M255 150 L255 95 L290 95 L290 181"},"winL":{"c":"yellow","d":"M110 300 L150 300 L150 340 L110 340 L110 318"},"winR":{"c":"yellow","d":"M240 300 L280 300 L280 340 L240 340 L240 318"},"smoke":{"c":"green","d":"M272 92 Q258 72 272 56 Q286 40 272 24"},"cloud":{"c":"green","d":"M40 90 Q60 62 80 90 Q100 62 120 90"}},"BLOCK":{"roofR":["chim"],"floor":["wallL","wallR","door"],"eave":["wallL","wallR"],"chim":["smoke"]},"sections":{"coral":[{"tracks":["roofL","roofR"],"fill":"M55 222 L195 96 L335 222 Z","need":2}],"blue":[{"tracks":["wallL","wallR"],"fill":"M85 240 L305 240 L305 455 L85 455 Z","need":2}],"brown":[{"tracks":["floor","eave"],"fill":"M60 455 L330 455 L330 475 L60 475 Z M70 232 L320 232 L320 248 L70 248 Z","need":2}],"violet":[{"tracks":["door","chim"],"fill":"M170 455 L170 365 Q195 340 220 365 L220 455 Z M255 150 L255 95 L290 95 L290 181 Z","need":2}],"yellow":[{"tracks":["winL","winR"],"fill":"M110 300 H150 V340 H110 Z M240 300 H280 V340 H240 Z","need":2}],"green":[{"tracks":["smoke","cloud"],"fill":"M40 90 Q60 62 80 90 Q100 62 120 90 Z M272 92 Q254 72 272 56 Q290 40 272 24 Q262 40 272 56 Q282 72 272 92 Z","need":2}]},"queue":["blue","brown","violet","coral","green","yellow"]},{"num":21,"name":"Snowman","cat":"Mystery tracks","diff":4,"target":78,"scriptWin":80,"randomWin":28,"rescueGain":14,"order":"mixed","spare":3,"open":2,"colours":3,"tracks":12,"test":"Held tracks are wrapped and hide their colour until they are free.","T":{"baseA":{"c":"blue","d":"M266.2 410.5 C261 445.8 230.7 472 195 472 C159.3 472 129 445.8 123.8 410.5"},"baseB":{"c":"blue","d":"M123.8 389.5 C129 354.2 159.3 328 195 328 C230.7 328 261 354.2 266.2 389.5","mystery":true},"midA":{"c":"coral","d":"M184.5 330.9 C160.7 326 143.5 305.3 143 281 C142.5 256.7 158.9 235.3 182.5 229.5 C206.1 223.7 230.6 235 241.5 256.7","mystery":true},"midB":{"c":"coral","d":"M246.9 277 C248.4 302.7 230.8 325.7 205.5 330.9","mystery":true},"headA":{"c":"blue","d":"M184.5 228.4 C173 224.9 164.1 216 160.6 204.5"},"headB":{"c":"blue","d":"M160.6 183.5 C165.6 167.1 181.5 156.5 198.5 158.2 C215.6 159.9 229.1 173.4 230.8 190.5 C232.5 207.5 221.9 223.4 205.5 228.4"},"armL":{"c":"violet","d":"M143 280 L82 246"},"armR":{"c":"violet","d":"M242 302 L306 318"},"scarf":{"c":"coral","d":"M138 232 L252 232","mystery":true},"hatBrim":{"c":"coral","d":"M148 160 L242 160"},"hatL":{"c":"violet","d":"M166 146 L166 108 L184 108"},"hatR":{"c":"violet","d":"M224 146 L224 108 L206 108"}},"BLOCK":{"baseB":["midA","midB"],"midA":["headA","headB","armL"],"midB":["armR"],"scarf":["headA","headB"]},"sections":{"blue":[{"tracks":["baseA","baseB"],"fill":"M123 400 a72 72 0 1 0 144 0 a72 72 0 1 0 -144 0 Z","need":2},{"tracks":["headA","headB"],"fill":"M159 194 a36 36 0 1 0 72 0 a36 36 0 1 0 -72 0 Z","need":2}],"coral":[{"tracks":["midA","midB"],"fill":"M143 280 a52 52 0 1 0 104 0 a52 52 0 1 0 -104 0 Z","need":2},{"tracks":["scarf","hatBrim"],"fill":null,"need":2}],"violet":[{"tracks":["armL","armR"],"fill":null,"need":2},{"tracks":["hatL","hatR"],"fill":"M166 160 L166 108 L224 108 L224 160 Z","need":2}]},"queue":["blue","coral","coral","violet","violet","blue"]},{"num":22,"name":"Cat","cat":"Mystery tracks","diff":8,"target":30,"scriptWin":26,"randomWin":0,"rescueGain":10,"order":"awkward","spare":2,"open":2,"colours":6,"tracks":14,"test":"Wrapped tracks with two spare slots.","T":{"head":{"c":"violet","d":"M150 330 Q110 300 110 250 Q110 180 195 180 Q280 180 280 250 Q280 300 240 330","mystery":true},"thread":{"c":"violet","d":"M302 426 Q262 444 240 410 Q225 380 196 367"},"earL":{"c":"coral","d":"M118 214 L108 138 L164 183"},"earR":{"c":"coral","d":"M272 214 L282 138 L226 183"},"eyeL":{"c":"green","d":"M148 246 Q160 228 172 246"},"eyeR":{"c":"brown","d":"M218 246 Q230 228 242 246"},"nose":{"c":"brown","d":"M185 268 L205 268 L195 299"},"mouth":{"c":"green","d":"M165 298 Q180 316 195 302 Q210 316 225 298","mystery":true},"wL1":{"c":"yellow","d":"M113 273 L52 258"},"wL2":{"c":"yellow","d":"M120 295 L58 312"},"wR1":{"c":"yellow","d":"M277 273 L338 258"},"wR2":{"c":"yellow","d":"M270 295 L332 312"},"ball":{"c":"blue","d":"M352 430 Q352 446 326 446 Q300 446 300 420 Q300 394 326 394 Q346 394 351 408","mystery":true},"chin":{"c":"blue","d":"M140 348 Q195 384 250 348","mystery":true}},"BLOCK":{"head":["earL","earR","wL1","wL2","wR1","wR2"],"mouth":["nose"],"ball":["thread"],"chin":["thread"]},"sections":{"violet":[{"tracks":["head","thread"],"fill":"M150 330 Q110 300 110 250 Q110 180 195 180 Q280 180 280 250 Q280 300 240 330 Q195 350 150 330 Z","need":2}],"coral":[{"tracks":["earL","earR"],"fill":"M118 214 L108 138 L164 183 Z M272 214 L282 138 L226 183 Z","need":2}],"green":[{"tracks":["eyeL","mouth"],"fill":"M148 246 Q160 228 172 246 Q160 258 148 246 Z M165 298 Q180 316 195 302 Q210 316 225 298 Q195 332 165 298 Z","need":2}],"brown":[{"tracks":["eyeR","nose"],"fill":"M218 246 Q230 228 242 246 Q230 258 218 246 Z M185 268 L205 268 L195 299 Z","need":2}],"yellow":[{"tracks":["wL1","wL2"],"fill":"M52 250 L113 268 L113 278 L52 266 Z M58 304 L120 290 L120 300 L58 320 Z","need":2},{"tracks":["wR1","wR2"],"fill":"M338 250 L277 268 L277 278 L338 266 Z M332 304 L270 290 L270 300 L332 320 Z","need":2}],"blue":[{"tracks":["ball","chin"],"fill":"M300 420 Q300 394 326 394 Q352 394 352 420 Q352 446 326 446 Q300 446 300 420 Z M140 348 Q195 384 250 348 Q195 416 140 348 Z","need":2}]},"queue":["coral","violet","green","brown","yellow","yellow","blue"]},{"num":23,"name":"Sailboat","cat":"Linked tracks","diff":5,"target":62,"scriptWin":57,"randomWin":1,"rescueGain":43,"order":"awkward","spare":3,"open":2,"colours":6,"tracks":12,"test":"Tapping one badged track clears its partner too.","T":{"hull":{"c":"brown","d":"M70 382 Q195 470 320 382","link":"wave1"},"deck":{"c":"brown","d":"M55 365 L335 365"},"mast":{"c":"violet","d":"M195 365 L195 62"},"wave1":{"c":"violet","d":"M30 462 Q60 442 90 462 Q120 482 150 462","link":"hull"},"sailL":{"c":"blue","d":"M190 114 Q95 210 82 348"},"sailR":{"c":"blue","d":"M200 132 Q292 230 298 348"},"boomL":{"c":"green","d":"M62 348 L195 348"},"boomR":{"c":"green","d":"M195 330 L318 348"},"flag":{"c":"coral","d":"M242 62 L242 88 L198 88"},"bird":{"c":"coral","d":"M50 120 Q65 102 80 120 Q95 102 110 120","link":"sun"},"sun":{"c":"yellow","d":"M285 78 Q318 40 350 78","link":"bird"},"wave2":{"c":"yellow","d":"M235 470 Q265 450 295 470 Q325 490 355 470"}},"BLOCK":{"deck":["mast"],"mast":["sailL","sailR","boomL","boomR","flag"],"boomL":["sailL"],"boomR":["sailR"]},"sections":{"brown":[{"tracks":["hull","deck"],"fill":"M55 365 L335 365 L320 382 Q195 470 70 382 Z","need":2}],"violet":[{"tracks":["mast","wave1"],"fill":"M191 62 H199 V365 H191 Z M30 462 Q60 442 90 462 Q120 482 150 462 L150 492 L30 492 Z","need":2}],"blue":[{"tracks":["sailL","sailR"],"fill":"M190 114 Q95 210 82 348 L190 348 Z M200 132 Q292 230 298 348 L200 348 Z","need":2}],"green":[{"tracks":["boomL","boomR"],"fill":"M62 343 H195 V353 H62 Z M195 325 L318 343 L318 353 L195 335 Z","need":2}],"coral":[{"tracks":["flag","bird"],"fill":"M198 62 L242 62 L242 88 L198 88 Z M50 120 Q65 102 80 120 Q95 102 110 120 Q80 132 50 120 Z","need":2}],"yellow":[{"tracks":["sun","wave2"],"fill":"M285 78 Q318 40 350 78 Z M235 470 Q265 450 295 470 Q325 490 355 470 L355 494 L235 494 Z","need":2}]},"queue":["green","blue","violet","brown","coral","yellow"]},{"num":24,"name":"Fish","cat":"Linked tracks","diff":9,"target":20,"scriptWin":23,"randomWin":0,"rescueGain":11,"order":"awkward","spare":2,"open":2,"colours":6,"tracks":12,"test":"Linked pairs with two spare slots.","T":{"top":{"c":"blue","d":"M90 250 Q200 140 310 250"},"bottom":{"c":"blue","d":"M100 275 Q200 370 300 275"},"tail":{"c":"coral","d":"M286 229 L360 195 L360 320 L280 292"},"stripe":{"c":"coral","d":"M200 195 Q216 258 200 322"},"finT":{"c":"yellow","d":"M170 199 Q208 128 240 202","link":"weed2"},"finB":{"c":"yellow","d":"M180 321 Q205 378 230 318","link":"bub2"},"eye":{"c":"violet","d":"M108 252 Q108 242 118 242 Q128 242 128 252 Q128 262 118 262","link":"bub1"},"gill":{"c":"violet","d":"M150 206 Q136 258 150 311"},"bub1":{"c":"green","d":"M48 200 Q48 184 64 184 Q80 184 80 200 Q80 216 64 216","link":"eye"},"bub2":{"c":"green","d":"M28 140 Q28 128 40 128 Q52 128 52 140 Q52 152 40 152","link":"finB"},"weed1":{"c":"brown","d":"M130 485 Q108 445 130 405 Q150 372 126 297"},"weed2":{"c":"brown","d":"M330 485 Q352 448 338 410 Q326 372 360 300","link":"finT"}},"BLOCK":{"top":["tail","stripe","finT","gill"],"bottom":["tail","stripe","finB","gill","weed1"],"tail":["weed2"]},"sections":{"blue":[{"tracks":["top","bottom"],"fill":"M90 250 Q200 140 310 250 L300 275 Q200 370 100 275 Z","need":2}],"coral":[{"tracks":["tail","stripe"],"fill":"M286 229 L360 195 L360 320 L280 292 Z M193 195 Q209 258 193 322 L207 322 Q223 258 207 195 Z","need":2}],"yellow":[{"tracks":["finT","finB"],"fill":"M170 199 Q208 128 240 202 Z M180 321 Q205 378 230 318 Z","need":2}],"violet":[{"tracks":["eye","gill"],"fill":"M108 252 Q108 242 118 242 Q128 242 128 252 Q128 262 118 262 Q108 262 108 252 Z M146 206 Q132 258 146 311 L154 311 Q140 258 154 206 Z","need":2}],"green":[{"tracks":["bub1","bub2"],"fill":"M48 200 Q48 184 64 184 Q80 184 80 200 Q80 216 64 216 Q48 216 48 200 Z M28 140 Q28 128 40 128 Q52 128 52 140 Q52 152 40 152 Q28 152 28 140 Z","need":2}],"brown":[{"tracks":["weed1","weed2"],"fill":"M124 485 Q102 445 124 405 Q144 372 120 297 L132 297 Q156 372 136 405 Q114 445 136 485 Z M324 485 Q346 448 332 410 Q320 372 354 300 L366 300 Q332 372 344 410 Q358 448 336 485 Z","need":2}]},"queue":["coral","blue","brown","green","yellow","violet"]}];
+(function(){
+const NAMES={coral:'coral',yellow:'yellow',green:'green',blue:'blue',violet:'violet',brown:'brown',blank:'grey'};
+const PAL={
+  paint:{coral:'#E8604C',yellow:'#F2B632',green:'#3FA66B',blue:'#3D8BE0',violet:'#8B5BD6',brown:'#A0673C',blank:'#A9A294',rope:'#EFEBDF',hidden:'#4F4C46',wrap:'#C9C4B6'},
+  lights:{coral:'#FF5A4A',yellow:'#FFC53D',green:'#3EE08A',blue:'#38C6FF',violet:'#FF5FC8',brown:'#FFF1D6',blank:'#7C86A8',rope:'#C3CAE6',hidden:'#39437A',wrap:'#8E9AD0'}
+};
+const REG=['coral','yellow','green','blue','violet','brown'];
+const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
+const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null;
+
+function openSlot(k){
+  if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
+  else S.slots[k]=null;
+}
+function reset(){
+  LV=LEVELS[+document.getElementById('level').value||0]; T=LV.T; BLOCK=LV.BLOCK; ends={}; mids={};
+  const p=document.createElementNS(NS,'path'); svg.appendChild(p);
+  for(const t in T){p.setAttribute('d',T[t].d);const L=p.getTotalLength(),a=p.getPointAtLength(0),b=p.getPointAtLength(L),m=p.getPointAtLength(L/2);
+    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};}
+  fillList=[]; linkIdx={}; let li=0; for(const t in T){const k=T[t].link; if(k&&linkIdx[t]===undefined){linkIdx[t]=linkIdx[k]=li++;}}
+  for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
+  fillList.sort((x,y)=>y.a-x.a);
+  p.remove();
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false};
+  for(let k=0;k<LV.open;k++) openSlot(k);
+  pending=null; devHeader(); hud(); render(); armHint();
+  try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
+}
+function devHeader(){
+  const d=LV.diff,el=document.getElementById('dev');
+  let pips=''; for(let i=1;i<=10;i++) pips+=`<i class="${i<=d?'on':''}"></i>`;
+  const chip=(k,v)=>`<span class="chip"><b>${k}</b> ${v}</span>`;
+  const specials=[]; let nb=0,nt=0,nm=0,nl=0; for(const t in T){const v=T[t]; if(v.c==='blank')nb++; if(v.thick)nt++; if(v.mystery)nm++; if(v.link)nl++;}
+  if(nb)specials.push(nb+' blank'); if(nt)specials.push(nt+' thick'); if(nm)specials.push(nm+' mystery'); if(nl)specials.push((nl/2)+' linked pairs');
+  const legend=[]; if(nb)legend.push('Grey rope tracks have no colour: tap to remove them, no slot is used.'); if(nt)legend.push('Thick tracks with ringed beads carry two beads.'); if(nm)legend.push('Dark wrapped tracks hide their colour until nothing holds them.'); if(nl)legend.push('Tracks with the same badge are linked: one tap clears both, and both must be free.');
+  const needs=[...new Set(Object.values(LV.sections).flat().map(s=>s.need))].sort().join(', ');
+  el.innerHTML=`<div class="devtop"><span class="lvl">LEVEL ${LV.num}</span><span class="dname">${LV.name}</span><span class="diff">DIFFICULTY ${d} / 10</span></div>
+  <div class="bar" role="img" aria-label="Difficulty ${d} of 10">${pips}</div>
+  <div class="chips">${chip('Set',LV.cat)}${chip('Colours',LV.colours)}${chip('Tracks',LV.tracks)}${chip('Outlined slots',LV.open)}${chip('Spare slots',LV.spare)}${chip('Beads per slot',needs)}${chip('Order',LV.order)}${specials.length?chip('Special',specials.join(', ')):''}</div>
+  <div class="chips">${chip('Careful script wins',LV.scriptWin+'% (target '+LV.target+'%)')}${chip('Random taps win',LV.randomWin+'%')}${chip('One more slot adds',(LV.rescueGain>=0?'+':'')+LV.rescueGain+' pts')}</div>
+  <p class="test"><b>Testing:</b> ${LV.test}</p>${legend.length?`<p class="test"><b>How to read it:</b> ${legend.join(' ')}</p>`:''}`;
+}
+function hud(){
+  const d=LV.diff,tag=document.getElementById('hudTag');
+  document.getElementById('hudLevel').textContent='Level '+LV.num;
+  tag.textContent=(d<=2?'Easy':d<=4?'Normal':d<=6?'Hard':d<=8?'Very hard':'Extreme')+' \u00b7 D'+d;
+  tag.className='htag'+(d>=7?' vhard':(d>=5?' hard':''));
+  document.getElementById('phone').setAttribute('data-theme',theme);
+}
+function progress(){
+  let total=0,done=0; for(const c in LV.sections){total+=LV.sections[c].length;done+=(S.secDone[c]||0);}
+  const pct=total?Math.round(100*done/total):0; document.getElementById('progFill').style.width=pct+'%'; document.getElementById('prog').setAttribute('aria-valuenow',pct);
+}
+function armHint(){clearTimeout(hintTimer);hintTimer=setTimeout(()=>{if(S.status==='play'){S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}}},10000);}
+function isFree(t){return (BLOCK[t]||[]).every(b=>S.cleared.has(b));}
+function tappable(t){return isFree(t)&&(!T[t].link||S.cleared.has(T[t].link)||isFree(T[t].link));}
+function wantsColour(c){return S.slots.some(s=>s&&s.c===c&&s.n<s.need);}
+function isWanted(t){return tappable(t)&&(T[t].c==='blank'||wantsColour(T[t].c));}
+function shown(t){return (T[t].mystery&&!isFree(t))?'hidden':T[t].c;}
+function fxc(kind,v){return S.fx&&S.fx[kind]===v;}
+
+// ---------- beads ----------
+function beadInner(c,r,on){
+  const P=PAL[theme];
+  if(c==='blank') return `<g opacity="${on===false?.6:1}"><circle r="${r}" fill="${P.blank}"/><circle r="${r*.55}" fill="none" stroke="${P.rope}" stroke-width="2.2"/><circle r="${r*.18}" fill="${P.rope}"/></g>`;
+  if(c==='hidden') return `<circle r="${r}" fill="${P.hidden}"/><path d="M${-r} 0 H${r} M0 ${-r} V${r}" stroke="${P.wrap}" stroke-width="2.4"/><circle r="${r*.3}" fill="${P.wrap}"/>`;
+  if(theme==='paint') return on===false?`<circle r="${r}" fill="${P[c]}" opacity=".45"/><circle r="${r}" fill="none" stroke="${P[c]}" stroke-width="1.5"/>`
+    :`<ellipse cx="0" cy="${r*.35}" rx="${r*.95}" ry="${r*.8}" fill="#000" opacity=".12"/><circle r="${r}" fill="${P[c]}"/><circle cx="${-r*.3}" cy="${-r*.32}" r="${r*.28}" fill="#fff" opacity=".7"/>`;
+  return on===false?`<circle r="${r-1}" fill="#2B3556" stroke="${P[c]}" stroke-width="1.5" opacity=".9"/>`
+    :`<circle r="${r-.5}" fill="${P[c]}" filter="url(#glow)"/><circle cx="${-r*.3}" cy="${-r*.3}" r="${r*.26}" fill="#fff"/>`;
+}
+// ---------- slot row ----------
+function slotGeo(){
+  const o=[];let x=14;
+  S.slots.forEach(s=>{const need=s?s.need:2,w=need*26+18;o.push({x:x+w/2,w,need});x+=w+8;});
+  const cap=S.spare.length,w=cap>3?34:42,start=Math.max(222,x+4),end=376,step=cap>1?(end-start-w)/(cap-1):0,h=[];
+  for(let i=0;i<cap;i++) h.push({x:start+w/2+i*Math.min(step,w+10),w});
+  return {o,h};
+}
+function pipPos(k,i){const g=slotGeo().o[k];return [g.x+(i-(g.need-1)/2)*26,ROWY];}
+function heldPos(i){const g=slotGeo().h[i];return [g.x,ROWY];}
+function row(){
+  const P=PAL[theme],dark=theme==='lights',G=slotGeo();let o='';
+  S.queue.slice(0,2).forEach((c,i)=>{o+=`<circle cx="${32+i*18}" cy="${ROWY-39}" r="${i?4.5:6}" fill="${P[c]}" opacity="${i?.45:.8}"/>`;});
+  if(S.queue.length) o+=`<path d="M22 ${ROWY-39} l-7 -5 v10 z" fill="${dark?'#5A668F':'#B9B5AA'}"/>`;
+  S.slots.forEach((s,k)=>{
+    const g=G.o[k],x=g.x-g.w/2;
+    if(!s){o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="none" stroke="${dark?'#2A3558':'#DAD6CB'}" stroke-width="2" stroke-dasharray="5 7"/>`;return;}
+    o+=`<g class="${fxc('opened',k)?'slidein':(fxc('charge',k)?'charge':'')}"><rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="${dark?'#141C38':'#FFFFFF'}" stroke="${P[s.c]}" stroke-width="4.5"/>`;
+    for(let i=0;i<s.need;i++){const [px,py]=pipPos(k,i);
+      o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}">${beadInner(s.c,11)}</g></g>`
+                : `<circle cx="${px}" cy="${py}" r="10" fill="${P[s.c]}" opacity=".16"/><circle cx="${px}" cy="${py}" r="10" fill="none" stroke="${P[s.c]}" stroke-width="2" stroke-dasharray="3 4" opacity=".75"/>`;}
+    o+='</g>';
+  });
+  const empty=S.spare.filter(h=>!h).length;
+  G.h.forEach((g,i)=>{
+    const c=S.spare[i],x=g.x-g.w/2,last=!c&&empty===1;
+    o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="14" fill="${dark?'#121A36':'#F1EEE6'}" stroke="${dark?'#3A456B':'#C4C0B5'}" stroke-width="2"/>`;
+    if(last) o+=`<rect class="warn" x="${x-3}" y="${ROWY-28}" width="${g.w+6}" height="56" rx="16" fill="none" stroke="#E8483A" stroke-width="3"/>`;
+    if(c) o+=`<g transform="translate(${g.x} ${ROWY})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,11)}</g></g>`;
+  });
+  return o;
+}
+// ---------- picture ----------
+function picture(big){
+  const P=PAL[theme],dark=theme==='lights',tx=big?0:MX,ty=big?190:MY,s=big?1:MS;
+  let o=`<g transform="translate(${tx} ${ty}) scale(${s})">`,top='';
+  const fc=S.fx&&S.fx.filled,fk=S.fx&&S.fx.sec,R=x=>`<g clip-path="url(#reveal)">${x}</g>`,grey=dark?'#2C3A63':'#C9C6BD';
+  if(fc){const ip=S.fx.local;o+=`<clipPath id="reveal"><circle id="revealC" cx="${ip[0]}" cy="${ip[1]}" r="0"/></clipPath>`;}
+  for(const f of fillList){ const done=f.k<(S.secDone[f.c]||0), fresh=done&&fc===f.c&&f.k===fk;
+    if(dark){ if(done){const e=`<path d="${f.d}" fill="${P[f.c]}" opacity=".2"/>`; o+=fresh?R(e):e;} }
+    else { if(fresh) o+=`<path d="${f.d}" fill="#FFFFFF"/>`+R(`<path d="${f.d}" fill="${P[f.c]}" opacity=".92"/>`); else o+=`<path d="${f.d}" fill="${done?P[f.c]:'#FFFFFF'}" opacity="${done?.92:1}"/>`; }
+  }
+  const openSec={}; S.slots.forEach(sl=>{if(sl) openSec[sl.c+':'+sl.sec]=1;});
+  const secOf={}; for(const c in LV.sections) LV.sections[c].forEach((sc,k)=>sc.tracks.forEach(t=>secOf[t]=k));
+  for(const t in T){ const c=T[t].c,d=T[t].d,w=T[t].thick?9:5;
+    if(c==='blank'){ o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`; continue; }
+    const k=secOf[t],done=k<(S.secDone[c]||0),fresh=done&&fc===c&&k===fk;
+    if(done){
+      const e=dark?`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+3}" stroke-linecap="round" opacity=".55" filter="url(#glow)"/><path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w-1}" stroke-linecap="round"/>`
+                  :`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(fresh) o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      top+=fresh?R(e):e;
+    } else {
+      o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(openSec[c+':'+k]) top+=`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="5" stroke-dasharray="4 12" stroke-linecap="round"/>`;
+    }
+  }
+  return o+top+'</g>';
+}
+function sectionCentre(c,k){const ts=LV.sections[c][k].tracks;let x=0,y=0;ts.forEach(t=>{x+=mids[t].x;y+=mids[t].y;});return [x/ts.length,y/ts.length];}
+function impactFx(){
+  if(!S.fx||!S.fx.impact) return '';
+  const [x,y]=S.fx.impact,P=PAL[theme],c=S.fx.filled;let o=`<g transform="translate(${x} ${y})"><circle class="ring" r="12" fill="none" stroke="${P[c]}" stroke-width="3"/>`;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4+.3,d=26+(i%3)*9;o+=`<circle class="spark" style="--dx:${(Math.cos(a)*d).toFixed(1)}px;--dy:${(Math.sin(a)*d).toFixed(1)}px" r="${i%2?2.6:3.6}" fill="${i%3?P[c]:(theme==='lights'?'#fff':'#FFD76A')}"/>`;}
+  return o+'</g>';
+}
+// ---------- board ----------
+function tangle(){
+  const P=PAL[theme],dark=theme==='lights';let o='',beads='',hits='',links='';
+  const rank=t=>(S.hint&&isWanted(t))?2:(tappable(t)?1:0);
+  const left=Object.keys(T).filter(t=>!S.cleared.has(t)).sort((a,b)=>rank(a)-rank(b));
+  for(const t of left){
+    const c=shown(t),d=T[t].d,r=rank(t),wk=S.wake&&S.wake.includes(t)?'wake':'',thick=T[t].thick,w=thick?13:7,plain=(c==='blank'||c==='hidden');
+    if(c==='blank'){
+      if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="22" stroke-linecap="round" opacity=".3"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.5}"/>`;
+      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.rope}" stroke-width="3.4" stroke-dasharray="5 6" opacity="${r?1:.5}"/>`;
+    } else if(c==='hidden'){
+      o+=`<path data-path="${t}" d="${d}" fill="none" stroke="${P.hidden}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`;
+      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.wrap}" stroke-width="2" stroke-dasharray="1 13" stroke-linecap="round" opacity=".9"/>`;
+    } else if(!dark){
+      if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+13}" stroke-linecap="round" opacity=".3"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${r===2?w+1.5:w}" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.26}"/>`;
+    } else {
+      if(r) o+=`<path class="${r===2?'breathe':''}" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${(r===2?9:6)+(thick?5:0)}" stroke-linecap="round" opacity="${r===2?.6:.34}" filter="url(#glow)"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${r===2?'#57B884':(r===1?'#4FA574':'#3F5C68')}" stroke-width="${thick?6:3}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    const lk=T[t].link;
+    if(lk&&!S.cleared.has(lk)){ const q=mids[t],i=linkIdx[t]||0,ink=dark?'#0E1630':'#2B2924',bg=dark?'#F2F4FF':'#FFFFFF';
+      const shape=[`<circle r="4.6" fill="${ink}"/>`,`<path d="M0 -5.6 L5.4 4.2 L-5.4 4.2 Z" fill="${ink}"/>`,`<rect x="-4.4" y="-4.4" width="8.8" height="8.8" fill="${ink}"/>`,`<path d="M-5 0 H5 M0 -5 V5" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`][i%4];
+      links+=`<g transform="translate(${q.x} ${q.y})"><g class="linkb" style="animation-delay:${(i%4)*-.4}s"><circle r="11.5" fill="${bg}" stroke="${ink}" stroke-width="2.4"/>${shape}</g></g>`; }
+    const state=r===2?'wanted':(r===1?'free':'held');
+    hits+=`<path class="hit" data-t="${t}" d="${d}" fill="none" stroke="transparent" stroke-width="26" stroke-linecap="round" pointer-events="stroke" tabindex="0" role="button" aria-label="${c==='hidden'?'hidden':NAMES[c]}${thick?' thick':''}${lk?' linked':''} track, ${state}"/>`;
+    const e=ends[t];
+    for(let i=0;i<2;i++) beads+=`<g data-bead="${t}" data-t="${t}" transform="translate(${e[i].x} ${e[i].y})" style="cursor:pointer">${beadInner(c,thick?12:9,r>0)}${thick&&!plain?`<circle r="4.2" fill="none" stroke="#fff" stroke-width="1.8" opacity=".9"/>`:''}</g>`;
+  }
+  let fl='';
+  if(S.flash) for(const b of S.flash) if(!S.cleared.has(b)) for(const p of ends[b])
+    fl+=`<circle class="pulse" cx="${p.x}" cy="${p.y}" r="9" fill="none" stroke="${dark?'#ffffff':'#1d1c1a'}" stroke-width="3"/>`;
+  return `<g id="tangle" transform="translate(0 ${TY})">${o}${links}${hits}${beads}${fl}</g>`;
+}
+function stars(){let o='',s=5;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+  for(let i=0;i<46;i++) o+=`<circle cx="${8+r()*374}" cy="${8+r()*850}" r="${.7+r()*.6}" fill="#fff" opacity="${.25+r()*.35}"/>`;return o;}
+function confetti(){let o='',s=11;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;},P=PAL[theme];
+  for(let i=0;i<34;i++){const x=14+r()*362,y=80+r()*640; if(x>60&&x<330&&y>200&&y<710) continue;
+    o+=`<circle class="grow" style="animation-delay:${(r()*.35).toFixed(2)}s" cx="${x}" cy="${y}" r="${3+r()*3}" fill="${P[REG[i%6]]}" ${theme==='lights'?'filter="url(#glow)"':''}/>`;}
+  return o;}
+function render(){
+  const dark=theme==='lights';
+  let o='<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  o+=`<rect width="390" height="${VH}" fill="${dark?'#0E1630':'#FBFAF6'}"/>`+(dark?stars():'');
+  if(S.status==='won') o+=`<g class="grow">${picture(true)}</g>`+confetti();
+  else o+=tangle()+row()+`<g class="${S.fx&&S.fx.filled?'bump':''}">${picture(false)}</g>`+impactFx();
+  svg.innerHTML=o;
+  svg.setAttribute('data-open',S.slots.filter(x=>x&&x.n<x.need).map(x=>x.c).join(','));
+  svg.setAttribute('data-busy',S.busy?'1':'0'); progress();
+  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare;
+  ov.classList.toggle('on',S.status!=='play');
+  ov.style.background=S.status==='won'?'none':'';
+  if(S.status==='won'){document.getElementById('overTitle').textContent='Level '+LV.num+' complete';document.getElementById('overText').textContent=extra?'Finished with one extra spare slot.':`Finished with ${LV.spare} spare slots.`;document.getElementById('rescue').style.display='none';}
+  if(S.status==='lost'){document.getElementById('overTitle').textContent='Out of space';document.getElementById('overText').textContent='That colour was not needed yet and every spare slot was full. In the real game, one more slot is the rescue.';document.getElementById('rescue').style.display=extra?'none':'';}
+  document.getElementById('nextLv').style.display=(S.status==='won'&&(+document.getElementById('level').value)<LEVELS.length-1)?'':'none';
+}
+// ---------- motion ----------
+const reduce=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
+const easeIO=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const easeOut=k=>1-Math.pow(1-k,3);
+function anim(ms,step,ez){ez=ez||easeIO;return new Promise(res=>{
+  if(reduce()){step(1);res();return;}
+  const t0=performance.now();(function f(now){const k=Math.min(1,Math.max(0,(now-t0)/ms));step(ez(k));k<1?requestAnimationFrame(f):res();})(t0);});}
+const wait=ms=>new Promise(r=>setTimeout(r,reduce()?0:ms));
+function drop(c,from,to,ms,r){
+  const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,r||14); svg.appendChild(g);
+  const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','9'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity','.3'); svg.insertBefore(tr,g);
+  const ang=Math.atan2(to[1]-from[1],to[0]-from[0])*180/Math.PI-90; let px=from[0],py=from[1];
+  return anim(ms,k=>{const lift=k<.22?-Math.sin(k/.22*Math.PI)*9:0,e=k<.22?0:Math.pow((k-.22)/.78,2.2);
+    const x=from[0]+(to[0]-from[0])*e,y=from[1]+(to[1]-from[1])*e+lift,st=1+e*.45,sq=k<.22?1+Math.sin(k/.22*Math.PI)*.18:1/Math.sqrt(st);
+    g.setAttribute('transform',`translate(${x} ${y}) rotate(${ang}) scale(${sq} ${k<.22?1/sq:st})`); tr.setAttribute('d',`M${px} ${py} L${x} ${y}`); px+=(x-px)*.3; py+=(y-py)*.3;},k=>k).then(()=>{g.remove();tr.remove();});
+}
+function fly(c,from,to,ms,arc,opt){
+  const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,11); svg.appendChild(g);
+  const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','4'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity',opt&&opt.trail===false?'0':'.35'); svg.insertBefore(tr,g);
+  let px=from[0],py=from[1];
+  return anim(ms,k=>{const x=from[0]+(to[0]-from[0])*k,y=from[1]+(to[1]-from[1])*k-Math.sin(k*Math.PI)*arc,s=1+Math.sin(k*Math.PI)*(arc?.18:0);
+    g.setAttribute('transform',`translate(${x} ${y}) scale(${s})`); tr.setAttribute('d',`M${px} ${py} L${x} ${y}`); px+=(x-px)*.35; py+=(y-py)*.35;},easeOut).then(()=>{g.remove();tr.remove();});
+}
+function poof(c,at){
+  const g=document.createElementNS(NS,'circle'); g.setAttribute('cx',at[0]); g.setAttribute('cy',at[1]); g.setAttribute('fill','none'); g.setAttribute('stroke',PAL[theme][c]); g.setAttribute('stroke-width','3'); svg.appendChild(g);
+  return anim(260,k=>{g.setAttribute('r',(8+k*20).toFixed(1)); g.setAttribute('opacity',(1-k).toFixed(2));},easeOut).then(()=>g.remove());
+}
+// ---------- rules ----------
+async function settle(){
+  let again=true;
+  while(again){ again=false;
+    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k];
+      if(o&&o.n>=o.need){ again=true; await wait(90);
+        const c=o.c,sec=o.sec,loc=sectionCentre(c,sec),to=[MX+loc[0]*MS,MY+loc[1]*MS],ctr=[slotGeo().o[k].x,ROWY],from=[];
+        for(let i=0;i<o.need;i++) from.push(pipPos(k,i));
+        S.fx={charge:k}; S.wake=null; render(); await wait(200);
+        o.n=0; S.fx=null; render();
+        await Promise.all(from.map(f=>fly(c,f,ctr,150,0,{trail:false})));
+        await drop(c,ctr,to,430,11+o.need*1.6);
+        S.secDone[c]=(S.secDone[c]||0)+1;
+        openSlot(k);
+        S.fx={filled:c,sec:sec,opened:k,impact:to,local:loc}; render();
+        const rc=svg.querySelector('#revealC');
+        if(rc) await anim(620,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(300);
+        await wait(90);
+      }
+    }
+    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o||o.n>=o.need) continue;
+      const i=S.spare.indexOf(o.c);
+      if(i>=0){ again=true; S.spare[i]=null; S.fx=null; S.wake=null; render();
+        await fly(o.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; render(); await wait(120); }
+    }
+  }
+}
+// places beads one by one; returns false if a bead had nowhere to go
+async function place(beads,from){
+  while(beads.length){
+    const c=beads[0],k=S.slots.findIndex(o=>o&&o.c===c&&o.n<o.need);
+    if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; }
+    else { const i=S.spare.indexOf(null);
+      if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; return false; }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; }
+    beads.shift(); render(); await settle();
+  }
+  return true;
+}
+function finish(){
+  if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;}
+  S.busy=false; if(S.status!=='play') render(); else svg.setAttribute('data-busy','0');
+  if(S.status==='play') armHint();
+  if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
+}
+async function tap(t){
+  if(S.status!=='play'||S.cleared.has(t)) return;
+  if(S.busy){pending=t;return;}
+  clearTimeout(hintTimer); S.hint=false;
+  const lk=T[t].link&&!S.cleared.has(T[t].link)?T[t].link:null;
+  if(!tappable(t)){
+    let bl=(BLOCK[t]||[]).filter(b=>!S.cleared.has(b)); if(lk) bl=bl.concat((BLOCK[lk]||[]).filter(b=>!S.cleared.has(b)));
+    S.flash=bl; S.fx=null; S.wake=null; S.busy=true; render();
+    const mine=svg.querySelectorAll(`[data-bead="${t}"]`),pe=svg.querySelector(`[data-path="${t}"]`),L=pe.getTotalLength();
+    await anim(300,k=>{const s=Math.sin(k*Math.PI)*Math.min(18,L*.14),a=pe.getPointAtLength(s),b=pe.getPointAtLength(L-s);
+      mine[0].setAttribute('transform',`translate(${a.x} ${a.y})`);mine[1].setAttribute('transform',`translate(${b.x} ${b.y})`);},k=>k);
+    setTimeout(()=>{if(S.flash){S.flash=null; if(!S.busy&&S.status==='play') render();}},450);
+    finish(); return;
+  }
+  S.busy=true; S.flash=null; S.fx=null; S.wake=null; if(S.hint===false) render(); svg.setAttribute('data-busy','1');
+  const group=lk?[t,lk]:[t],tg=svg.querySelector('#tangle'),parts=[];
+  for(const g of group){ const pe=svg.querySelector(`[data-path="${g}"]`),gl=[...svg.querySelectorAll(`[data-glowp="${g}"]`)],bs=svg.querySelectorAll(`[data-bead="${g}"]`);
+    bs.forEach(b=>tg.appendChild(b)); gl.forEach(x=>x.classList.remove('breathe')); parts.push({g,pe,gl,bs,L:pe.getTotalLength()}); }
+  const Lmax=Math.max(...parts.map(p=>p.L)),dur=Math.max(230,Math.min(540,170+Lmax*.95));
+  await anim(dur,k=>{ for(const p of parts){ const s=k*p.L/2,a=p.pe.getPointAtLength(s),b=p.pe.getPointAtLength(p.L-s),da=`0 ${s} ${Math.max(0,p.L-2*s)} ${p.L}`,sc=1+Math.sin(k*Math.PI)*.12;
+    p.pe.setAttribute('stroke-dasharray',da); p.gl.forEach(x=>x.setAttribute('stroke-dasharray',da));
+    p.bs[0].setAttribute('transform',`translate(${a.x} ${a.y}) scale(${sc})`);p.bs[1].setAttribute('transform',`translate(${b.x} ${b.y}) scale(${sc})`);} });
+  const before=new Set(Object.keys(T).filter(x=>!S.cleared.has(x)&&tappable(x)));
+  const jobs=parts.map(p=>{const m=p.pe.getPointAtLength(p.L/2); p.pe.remove(); p.gl.forEach(x=>x.remove()); p.bs.forEach(b=>b.remove()); return {g:p.g,from:[m.x,m.y+TY]};});
+  for(const j of jobs) S.cleared.add(j.g);
+  let ok=true;
+  for(const j of jobs){ const c=T[j.g].c;
+    if(c==='blank'){ await poof('blank',j.from); continue; }
+    ok=await place(T[j.g].thick?[c,c]:[c],j.from);
+    if(!ok){ // keep any beads still waiting from the linked partner
+      const rest=jobs.slice(jobs.indexOf(j)+1).filter(x=>T[x.g].c!=='blank').flatMap(x=>T[x.g].thick?[T[x.g].c,T[x.g].c]:[T[x.g].c]);
+      S.overflow.beads=S.overflow.beads.concat(rest); break; }
+  }
+  if(ok){ S.wake=Object.keys(T).filter(x=>!S.cleared.has(x)&&tappable(x)&&!before.has(x)); S.fx=S.fx&&S.fx.land?S.fx:null; render(); }
+  if(!ok) pending=null;
+  finish();
+}
+svg.addEventListener('click',e=>{const el=e.target.closest('[data-t]'); if(el) tap(el.getAttribute('data-t'));});
+svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const el=e.target.closest('[data-t]'); if(el){e.preventDefault();tap(el.getAttribute('data-t'));}}});
+document.getElementById('theme').addEventListener('change',e=>{theme=e.target.value; hud(); if(!S.busy) render();});
+document.getElementById('level').addEventListener('change',reset);
+document.getElementById('restart').addEventListener('click',reset);
+document.getElementById('again').addEventListener('click',reset);
+document.getElementById('rescue').addEventListener('click',async()=>{const ov=S.overflow;S.overflow=null;S.spare.push(null);S.status='play';S.busy=true;S.fx=null;render();await place(ov.beads,ov.from);finish();});
+document.getElementById('level').innerHTML=LEVELS.map((l,i)=>`<option value="${i}">${l.num}. ${l.name} · ${l.cat} · D${l.diff}</option>`).join('');
+document.getElementById('nextLv').addEventListener('click',()=>{const el=document.getElementById('level'); el.value=String(Math.min(LEVELS.length-1,(+el.value)+1)); reset();});
+const drawer=document.getElementById('drawer');
+document.getElementById('menuBtn').addEventListener('click',()=>drawer.classList.add('on'));
+document.getElementById('closeDrawer').addEventListener('click',()=>drawer.classList.remove('on'));
+document.getElementById('level').addEventListener('change',()=>drawer.classList.remove('on'));
+document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='play')return;clearTimeout(hintTimer);S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}});
+(function(){ // start level and theme from the address, else the last level played
+  let n=null,q=null; try{q=new URLSearchParams(location.search);}catch(e){}
+  if(q&&q.get('level')) n=parseInt(q.get('level'),10);
+  if(n==null||isNaN(n)){try{n=parseInt(localStorage.getItem('stitch.level')||'1',10);}catch(e){n=1;}}
+  const i=LEVELS.findIndex(l=>l.num===n); document.getElementById('level').value=String(i<0?0:i);
+  if(q&&q.get('theme')==='lights'){theme='lights';document.getElementById('theme').value='lights';}
+  if(q&&q.get('dev')==='1') drawer.classList.add('on');
+})();
+reset();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Stitch playable</title>
+<style>
+:root{--ink:#1d1c1a;--mute:#6b675e;--card:#ffffff;--line:#d9d5ca;--accent:#2f6fd0}
+@media (prefers-color-scheme:dark){:root{--ink:#f1efe9;--mute:#a6a299;--card:#1f2229;--line:#343844;--accent:#7fb0ff}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+/* 9:20 stage: 360x800 on desktop, fills the screen on a phone */
+.app{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.phone{position:relative;width:min(360px,100vw,calc(100dvh * 9 / 20));aspect-ratio:9/20;container-type:inline-size;overflow:hidden;background:#FBFAF6;border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+@media (max-width:520px){.phone{width:min(100vw,calc(100dvh * 9 / 20));border-radius:0;box-shadow:none}}
+.phone svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.phone[data-theme="paint"]{--hud-ink:#2b2924;--hud-btn:#ffffff;--hud-line:#e2ded3;--hud-fill:#F2B632;--hud-track:#e7e3d8}
+.phone[data-theme="lights"]{--hud-ink:#eef1ff;--hud-btn:#1a2346;--hud-line:#2c3866;--hud-fill:#FFC53D;--hud-track:#1c2648;background:#0E1630}
+.hud{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:2cqw;padding:3cqw 3.5cqw 0;color:var(--hud-ink);pointer-events:none}
+.hud>*{pointer-events:auto}
+.hgroup{display:flex;gap:2cqw}
+.hbtn{width:12.5cqw;height:12.5cqw;min-width:40px;min-height:40px;border-radius:50%;border:1px solid var(--hud-line);background:var(--hud-btn);color:var(--hud-ink);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.hbtn svg{position:static;width:52%;height:52%}
+.hbtn:active{transform:scale(.94)}
+.hmid{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.hlevel{font-weight:800;font-size:6cqw;letter-spacing:.01em}
+.htag{font-weight:700;font-size:3.4cqw;margin-top:.6cqw;padding:.4cqw 2.2cqw;border-radius:99px;background:var(--hud-track)}
+.htag.hard{background:#8B5BD6;color:#fff}
+.htag.vhard{background:#E8483A;color:#fff}
+.prog{position:absolute;z-index:2;top:17.5cqw;left:7cqw;right:7cqw;height:1.6cqw;border-radius:99px;background:var(--hud-track);overflow:hidden}
+.prog i{display:block;height:100%;width:0;border-radius:99px;background:var(--hud-fill);transition:width .45s cubic-bezier(.2,.9,.3,1)}
+.hit{cursor:pointer;outline:none}
+.hit:focus-visible{stroke:rgba(127,176,255,.55)}
+.pulse{animation:pulse .7s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%{transform:scale(1);opacity:1}100%{transform:scale(2.8);opacity:0}}
+.breathe{animation:breathe 1.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.14}50%{opacity:.42}}
+.warn{animation:breathe .8s ease-in-out infinite}
+.wake{animation:wake .55s ease-out 1}
+@keyframes wake{0%{stroke-width:16}}
+.slidein{animation:slidein .32s cubic-bezier(.2,1.4,.4,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes slidein{0%{transform:translateY(-16px) scale(.8);opacity:0}}
+.land{animation:land .34s cubic-bezier(.3,1.7,.5,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes land{0%{transform:scale(1.45)}}
+.charge{animation:charge .22s ease-in-out 1;transform-box:fill-box;transform-origin:center}
+@keyframes charge{50%{transform:scale(1.14)}}
+.bump{animation:bump .5s cubic-bezier(.3,1.5,.5,1) 1;transform-box:fill-box;transform-origin:center}
+@keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.05)}100%{transform:scale(1)}}
+.ring{animation:ring .5s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
+@keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(3.4);opacity:0}}
+.spark{animation:spark .55s cubic-bezier(.15,.8,.3,1) 1 forwards}
+@keyframes spark{0%{transform:translate(0,0);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
+.grow{animation:grow .6s cubic-bezier(.2,1.3,.4,1) 1 backwards;transform-box:fill-box;transform-origin:center}
+@keyframes grow{0%{transform:scale(.55);opacity:0}}
+.linkb{animation:linkb 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes linkb{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
+</style>
+<main class="app">
+  <div class="phone" id="phone" data-theme="paint">
+    <svg id="board" viewBox="0 0 390 867" role="group" aria-label="Puzzle board"></svg>
+    <div class="hud">
+      <button class="hbtn" id="menuBtn" type="button" aria-label="Open test menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+      </button>
+      <div class="hmid" aria-live="polite">
+        <span class="hlevel" id="hudLevel">Level 1</span>
+        <span class="htag" id="hudTag">Easy</span>
+      </div>
+      <div class="hgroup">
+        <button class="hbtn" id="hintBtn" type="button" aria-label="Show a hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2.2h5c.1-1 .5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>
+        </button>
+        <button class="hbtn" id="restart" type="button" aria-label="Restart level">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="prog" role="progressbar" aria-label="Picture progress" aria-valuemin="0" aria-valuemax="100" id="prog"><i id="progFill"></i></div>
+
+<style>
+.over{position:absolute;inset:0;z-index:3;display:none;align-items:flex-end;justify-content:center;padding:5cqw;background:linear-gradient(to top,rgba(10,12,20,.72),rgba(10,12,20,0) 55%)}
+.over.on{display:flex}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.panel h2{margin:0;font-size:20px}
+.panel p{margin:0;font-size:14px;color:var(--mute)}
+.panel .row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer;flex:1 1 120px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary{color:#0b1220}}
+</style>
+    <div class="over" id="over">
+      <div class="panel">
+        <h2 id="overTitle"></h2>
+        <p id="overText"></p>
+        <div class="row">
+          <button id="rescue" type="button" class="btn">One more slot</button>
+          <button id="again" type="button" class="btn">Play again</button>
+          <button id="nextLv" type="button" class="btn primary">Next level</button>
+        </div>
+      </div>
+    </div>
+
+<style>
+.drawer{position:absolute;inset:0;z-index:6;background:var(--card);color:var(--ink);display:none;flex-direction:column;gap:12px;padding:14px;overflow:auto}
+.drawer.on{display:flex}
+.dhead{display:flex;align-items:center;justify-content:space-between}
+.dhead h2{margin:0;font-size:18px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+.field select{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
+.dev{border:2px solid var(--accent);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.devtop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lvl{font-size:20px;font-weight:800}
+.dname{font-size:14px;color:var(--mute);flex:1 1 auto}
+.diff{font-size:15px;font-weight:800;color:var(--accent)}
+.dbar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.dbar i{height:8px;border-radius:4px;background:var(--line)}
+.dbar i.on{background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.chip b{font-weight:600;color:var(--mute)}
+.test,.how{margin:0;font-size:14px}
+.how{color:var(--mute)}
+</style>
+    <div class="drawer" id="drawer" aria-label="Test menu">
+      <div class="dhead"><h2>Test menu</h2><button class="btn" id="closeDrawer" type="button" style="flex:0 0 auto">Back to game</button></div>
+      <label class="field" for="level">Level<select id="level"></select></label>
+      <label class="field" for="theme">Theme<select id="theme"><option value="paint">Paint fill</option><option value="lights">String lights</option></select></label>
+      <div class="dev" id="dev"></div>
+      <p class="how">Tap a bright track to clear it. Outlined slots show the colours needed now. Any other colour waits in a grey slot, and a full row of grey slots ends the level. The bulb shows a hint, which also appears after ten idle seconds.</p>
+      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code> or <code>&amp;dev=1</code> to the address.</p>
+    </div>
+  </div>
+</main>

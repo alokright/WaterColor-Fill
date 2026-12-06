@@ -1,0 +1,328 @@
+(function(){
+const NAMES={coral:'coral',yellow:'yellow',green:'green',blue:'blue',violet:'violet',brown:'brown',blank:'grey'};
+const PAL={
+  paint:{coral:'#E8604C',yellow:'#F2B632',green:'#3FA66B',blue:'#3D8BE0',violet:'#8B5BD6',brown:'#A0673C',blank:'#A9A294',rope:'#EFEBDF',hidden:'#4F4C46',wrap:'#C9C4B6'},
+  lights:{coral:'#FF5A4A',yellow:'#FFC53D',green:'#3EE08A',blue:'#38C6FF',violet:'#FF5FC8',brown:'#FFF1D6',blank:'#7C86A8',rope:'#C3CAE6',hidden:'#39437A',wrap:'#8E9AD0'}
+};
+const REG=['coral','yellow','green','blue','violet','brown'];
+const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
+const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null;
+
+function openSlot(k){
+  if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
+  else S.slots[k]=null;
+}
+function reset(){
+  LV=LEVELS[+document.getElementById('level').value||0]; T=LV.T; BLOCK=LV.BLOCK; ends={}; mids={};
+  const p=document.createElementNS(NS,'path'); svg.appendChild(p);
+  for(const t in T){p.setAttribute('d',T[t].d);const L=p.getTotalLength(),a=p.getPointAtLength(0),b=p.getPointAtLength(L),m=p.getPointAtLength(L/2);
+    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};}
+  fillList=[]; linkIdx={}; let li=0; for(const t in T){const k=T[t].link; if(k&&linkIdx[t]===undefined){linkIdx[t]=linkIdx[k]=li++;}}
+  for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
+  fillList.sort((x,y)=>y.a-x.a);
+  p.remove();
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false};
+  for(let k=0;k<LV.open;k++) openSlot(k);
+  pending=null; devHeader(); hud(); render(); armHint();
+  try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
+}
+function devHeader(){
+  const d=LV.diff,el=document.getElementById('dev');
+  let pips=''; for(let i=1;i<=10;i++) pips+=`<i class="${i<=d?'on':''}"></i>`;
+  const chip=(k,v)=>`<span class="chip"><b>${k}</b> ${v}</span>`;
+  const specials=[]; let nb=0,nt=0,nm=0,nl=0; for(const t in T){const v=T[t]; if(v.c==='blank')nb++; if(v.thick)nt++; if(v.mystery)nm++; if(v.link)nl++;}
+  if(nb)specials.push(nb+' blank'); if(nt)specials.push(nt+' thick'); if(nm)specials.push(nm+' mystery'); if(nl)specials.push((nl/2)+' linked pairs');
+  const legend=[]; if(nb)legend.push('Grey rope tracks have no colour: tap to remove them, no slot is used.'); if(nt)legend.push('Thick tracks with ringed beads carry two beads.'); if(nm)legend.push('Dark wrapped tracks hide their colour until nothing holds them.'); if(nl)legend.push('Tracks with the same badge are linked: one tap clears both, and both must be free.');
+  const needs=[...new Set(Object.values(LV.sections).flat().map(s=>s.need))].sort().join(', ');
+  el.innerHTML=`<div class="devtop"><span class="lvl">LEVEL ${LV.num}</span><span class="dname">${LV.name}</span><span class="diff">DIFFICULTY ${d} / 10</span></div>
+  <div class="bar" role="img" aria-label="Difficulty ${d} of 10">${pips}</div>
+  <div class="chips">${chip('Set',LV.cat)}${chip('Colours',LV.colours)}${chip('Tracks',LV.tracks)}${chip('Outlined slots',LV.open)}${chip('Spare slots',LV.spare)}${chip('Beads per slot',needs)}${chip('Order',LV.order)}${specials.length?chip('Special',specials.join(', ')):''}</div>
+  <div class="chips">${chip('Careful script wins',LV.scriptWin+'% (target '+LV.target+'%)')}${chip('Random taps win',LV.randomWin+'%')}${chip('One more slot adds',(LV.rescueGain>=0?'+':'')+LV.rescueGain+' pts')}</div>
+  <p class="test"><b>Testing:</b> ${LV.test}</p>${legend.length?`<p class="test"><b>How to read it:</b> ${legend.join(' ')}</p>`:''}`;
+}
+function hud(){
+  const d=LV.diff,tag=document.getElementById('hudTag');
+  document.getElementById('hudLevel').textContent='Level '+LV.num;
+  tag.textContent=(d<=2?'Easy':d<=4?'Normal':d<=6?'Hard':d<=8?'Very hard':'Extreme')+' \u00b7 D'+d;
+  tag.className='htag'+(d>=7?' vhard':(d>=5?' hard':''));
+  document.getElementById('phone').setAttribute('data-theme',theme);
+}
+function progress(){
+  let total=0,done=0; for(const c in LV.sections){total+=LV.sections[c].length;done+=(S.secDone[c]||0);}
+  const pct=total?Math.round(100*done/total):0; document.getElementById('progFill').style.width=pct+'%'; document.getElementById('prog').setAttribute('aria-valuenow',pct);
+}
+function armHint(){clearTimeout(hintTimer);hintTimer=setTimeout(()=>{if(S.status==='play'){S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}}},10000);}
+function isFree(t){return (BLOCK[t]||[]).every(b=>S.cleared.has(b));}
+function tappable(t){return isFree(t)&&(!T[t].link||S.cleared.has(T[t].link)||isFree(T[t].link));}
+function wantsColour(c){return S.slots.some(s=>s&&s.c===c&&s.n<s.need);}
+function isWanted(t){return tappable(t)&&(T[t].c==='blank'||wantsColour(T[t].c));}
+function shown(t){return (T[t].mystery&&!isFree(t))?'hidden':T[t].c;}
+function fxc(kind,v){return S.fx&&S.fx[kind]===v;}
+
+// ---------- beads ----------
+function beadInner(c,r,on){
+  const P=PAL[theme];
+  if(c==='blank') return `<g opacity="${on===false?.6:1}"><circle r="${r}" fill="${P.blank}"/><circle r="${r*.55}" fill="none" stroke="${P.rope}" stroke-width="2.2"/><circle r="${r*.18}" fill="${P.rope}"/></g>`;
+  if(c==='hidden') return `<circle r="${r}" fill="${P.hidden}"/><path d="M${-r} 0 H${r} M0 ${-r} V${r}" stroke="${P.wrap}" stroke-width="2.4"/><circle r="${r*.3}" fill="${P.wrap}"/>`;
+  if(theme==='paint') return on===false?`<circle r="${r}" fill="${P[c]}" opacity=".45"/><circle r="${r}" fill="none" stroke="${P[c]}" stroke-width="1.5"/>`
+    :`<ellipse cx="0" cy="${r*.35}" rx="${r*.95}" ry="${r*.8}" fill="#000" opacity=".12"/><circle r="${r}" fill="${P[c]}"/><circle cx="${-r*.3}" cy="${-r*.32}" r="${r*.28}" fill="#fff" opacity=".7"/>`;
+  return on===false?`<circle r="${r-1}" fill="#2B3556" stroke="${P[c]}" stroke-width="1.5" opacity=".9"/>`
+    :`<circle r="${r-.5}" fill="${P[c]}" filter="url(#glow)"/><circle cx="${-r*.3}" cy="${-r*.3}" r="${r*.26}" fill="#fff"/>`;
+}
+// ---------- slot row ----------
+function slotGeo(){
+  const o=[];let x=14;
+  S.slots.forEach(s=>{const need=s?s.need:2,w=need*26+18;o.push({x:x+w/2,w,need});x+=w+8;});
+  const cap=S.spare.length,w=cap>3?34:42,start=Math.max(222,x+4),end=376,step=cap>1?(end-start-w)/(cap-1):0,h=[];
+  for(let i=0;i<cap;i++) h.push({x:start+w/2+i*Math.min(step,w+10),w});
+  return {o,h};
+}
+function pipPos(k,i){const g=slotGeo().o[k];return [g.x+(i-(g.need-1)/2)*26,ROWY];}
+function heldPos(i){const g=slotGeo().h[i];return [g.x,ROWY];}
+function row(){
+  const P=PAL[theme],dark=theme==='lights',G=slotGeo();let o='';
+  S.queue.slice(0,2).forEach((c,i)=>{o+=`<circle cx="${32+i*18}" cy="${ROWY-39}" r="${i?4.5:6}" fill="${P[c]}" opacity="${i?.45:.8}"/>`;});
+  if(S.queue.length) o+=`<path d="M22 ${ROWY-39} l-7 -5 v10 z" fill="${dark?'#5A668F':'#B9B5AA'}"/>`;
+  S.slots.forEach((s,k)=>{
+    const g=G.o[k],x=g.x-g.w/2;
+    if(!s){o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="none" stroke="${dark?'#2A3558':'#DAD6CB'}" stroke-width="2" stroke-dasharray="5 7"/>`;return;}
+    o+=`<g class="${fxc('opened',k)?'slidein':(fxc('charge',k)?'charge':'')}"><rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="16" fill="${dark?'#141C38':'#FFFFFF'}" stroke="${P[s.c]}" stroke-width="4.5"/>`;
+    for(let i=0;i<s.need;i++){const [px,py]=pipPos(k,i);
+      o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}">${beadInner(s.c,11)}</g></g>`
+                : `<circle cx="${px}" cy="${py}" r="10" fill="${P[s.c]}" opacity=".16"/><circle cx="${px}" cy="${py}" r="10" fill="none" stroke="${P[s.c]}" stroke-width="2" stroke-dasharray="3 4" opacity=".75"/>`;}
+    o+='</g>';
+  });
+  const empty=S.spare.filter(h=>!h).length;
+  G.h.forEach((g,i)=>{
+    const c=S.spare[i],x=g.x-g.w/2,last=!c&&empty===1;
+    o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="14" fill="${dark?'#121A36':'#F1EEE6'}" stroke="${dark?'#3A456B':'#C4C0B5'}" stroke-width="2"/>`;
+    if(last) o+=`<rect class="warn" x="${x-3}" y="${ROWY-28}" width="${g.w+6}" height="56" rx="16" fill="none" stroke="#E8483A" stroke-width="3"/>`;
+    if(c) o+=`<g transform="translate(${g.x} ${ROWY})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,11)}</g></g>`;
+  });
+  return o;
+}
+// ---------- picture ----------
+function picture(big){
+  const P=PAL[theme],dark=theme==='lights',tx=big?0:MX,ty=big?190:MY,s=big?1:MS;
+  let o=`<g transform="translate(${tx} ${ty}) scale(${s})">`,top='';
+  const fc=S.fx&&S.fx.filled,fk=S.fx&&S.fx.sec,R=x=>`<g clip-path="url(#reveal)">${x}</g>`,grey=dark?'#2C3A63':'#C9C6BD';
+  if(fc){const ip=S.fx.local;o+=`<clipPath id="reveal"><circle id="revealC" cx="${ip[0]}" cy="${ip[1]}" r="0"/></clipPath>`;}
+  for(const f of fillList){ const done=f.k<(S.secDone[f.c]||0), fresh=done&&fc===f.c&&f.k===fk;
+    if(dark){ if(done){const e=`<path d="${f.d}" fill="${P[f.c]}" opacity=".2"/>`; o+=fresh?R(e):e;} }
+    else { if(fresh) o+=`<path d="${f.d}" fill="#FFFFFF"/>`+R(`<path d="${f.d}" fill="${P[f.c]}" opacity=".92"/>`); else o+=`<path d="${f.d}" fill="${done?P[f.c]:'#FFFFFF'}" opacity="${done?.92:1}"/>`; }
+  }
+  const openSec={}; S.slots.forEach(sl=>{if(sl) openSec[sl.c+':'+sl.sec]=1;});
+  const secOf={}; for(const c in LV.sections) LV.sections[c].forEach((sc,k)=>sc.tracks.forEach(t=>secOf[t]=k));
+  for(const t in T){ const c=T[t].c,d=T[t].d,w=T[t].thick?9:5;
+    if(c==='blank'){ o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`; continue; }
+    const k=secOf[t],done=k<(S.secDone[c]||0),fresh=done&&fc===c&&k===fk;
+    if(done){
+      const e=dark?`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+3}" stroke-linecap="round" opacity=".55" filter="url(#glow)"/><path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w-1}" stroke-linecap="round"/>`
+                  :`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(fresh) o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      top+=fresh?R(e):e;
+    } else {
+      o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(openSec[c+':'+k]) top+=`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="5" stroke-dasharray="4 12" stroke-linecap="round"/>`;
+    }
+  }
+  return o+top+'</g>';
+}
+function sectionCentre(c,k){const ts=LV.sections[c][k].tracks;let x=0,y=0;ts.forEach(t=>{x+=mids[t].x;y+=mids[t].y;});return [x/ts.length,y/ts.length];}
+function impactFx(){
+  if(!S.fx||!S.fx.impact) return '';
+  const [x,y]=S.fx.impact,P=PAL[theme],c=S.fx.filled;let o=`<g transform="translate(${x} ${y})"><circle class="ring" r="12" fill="none" stroke="${P[c]}" stroke-width="3"/>`;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4+.3,d=26+(i%3)*9;o+=`<circle class="spark" style="--dx:${(Math.cos(a)*d).toFixed(1)}px;--dy:${(Math.sin(a)*d).toFixed(1)}px" r="${i%2?2.6:3.6}" fill="${i%3?P[c]:(theme==='lights'?'#fff':'#FFD76A')}"/>`;}
+  return o+'</g>';
+}
+// ---------- board ----------
+function tangle(){
+  const P=PAL[theme],dark=theme==='lights';let o='',beads='',hits='',links='';
+  const rank=t=>(S.hint&&isWanted(t))?2:(tappable(t)?1:0);
+  const left=Object.keys(T).filter(t=>!S.cleared.has(t)).sort((a,b)=>rank(a)-rank(b));
+  for(const t of left){
+    const c=shown(t),d=T[t].d,r=rank(t),wk=S.wake&&S.wake.includes(t)?'wake':'',thick=T[t].thick,w=thick?13:7,plain=(c==='blank'||c==='hidden');
+    if(c==='blank'){
+      if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="22" stroke-linecap="round" opacity=".3"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.5}"/>`;
+      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.rope}" stroke-width="3.4" stroke-dasharray="5 6" opacity="${r?1:.5}"/>`;
+    } else if(c==='hidden'){
+      o+=`<path data-path="${t}" d="${d}" fill="none" stroke="${P.hidden}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`;
+      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.wrap}" stroke-width="2" stroke-dasharray="1 13" stroke-linecap="round" opacity=".9"/>`;
+    } else if(!dark){
+      if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+13}" stroke-linecap="round" opacity=".3"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${r===2?w+1.5:w}" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.26}"/>`;
+    } else {
+      if(r) o+=`<path class="${r===2?'breathe':''}" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${(r===2?9:6)+(thick?5:0)}" stroke-linecap="round" opacity="${r===2?.6:.34}" filter="url(#glow)"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${r===2?'#57B884':(r===1?'#4FA574':'#3F5C68')}" stroke-width="${thick?6:3}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    const lk=T[t].link;
+    if(lk&&!S.cleared.has(lk)){ const q=mids[t],i=linkIdx[t]||0,ink=dark?'#0E1630':'#2B2924',bg=dark?'#F2F4FF':'#FFFFFF';
+      const shape=[`<circle r="4.6" fill="${ink}"/>`,`<path d="M0 -5.6 L5.4 4.2 L-5.4 4.2 Z" fill="${ink}"/>`,`<rect x="-4.4" y="-4.4" width="8.8" height="8.8" fill="${ink}"/>`,`<path d="M-5 0 H5 M0 -5 V5" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`][i%4];
+      links+=`<g transform="translate(${q.x} ${q.y})"><g class="linkb" style="animation-delay:${(i%4)*-.4}s"><circle r="11.5" fill="${bg}" stroke="${ink}" stroke-width="2.4"/>${shape}</g></g>`; }
+    const state=r===2?'wanted':(r===1?'free':'held');
+    hits+=`<path class="hit" data-t="${t}" d="${d}" fill="none" stroke="transparent" stroke-width="26" stroke-linecap="round" pointer-events="stroke" tabindex="0" role="button" aria-label="${c==='hidden'?'hidden':NAMES[c]}${thick?' thick':''}${lk?' linked':''} track, ${state}"/>`;
+    const e=ends[t];
+    for(let i=0;i<2;i++) beads+=`<g data-bead="${t}" data-t="${t}" transform="translate(${e[i].x} ${e[i].y})" style="cursor:pointer">${beadInner(c,thick?12:9,r>0)}${thick&&!plain?`<circle r="4.2" fill="none" stroke="#fff" stroke-width="1.8" opacity=".9"/>`:''}</g>`;
+  }
+  let fl='';
+  if(S.flash) for(const b of S.flash) if(!S.cleared.has(b)) for(const p of ends[b])
+    fl+=`<circle class="pulse" cx="${p.x}" cy="${p.y}" r="9" fill="none" stroke="${dark?'#ffffff':'#1d1c1a'}" stroke-width="3"/>`;
+  return `<g id="tangle" transform="translate(0 ${TY})">${o}${links}${hits}${beads}${fl}</g>`;
+}
+function stars(){let o='',s=5;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+  for(let i=0;i<46;i++) o+=`<circle cx="${8+r()*374}" cy="${8+r()*850}" r="${.7+r()*.6}" fill="#fff" opacity="${.25+r()*.35}"/>`;return o;}
+function confetti(){let o='',s=11;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;},P=PAL[theme];
+  for(let i=0;i<34;i++){const x=14+r()*362,y=80+r()*640; if(x>60&&x<330&&y>200&&y<710) continue;
+    o+=`<circle class="grow" style="animation-delay:${(r()*.35).toFixed(2)}s" cx="${x}" cy="${y}" r="${3+r()*3}" fill="${P[REG[i%6]]}" ${theme==='lights'?'filter="url(#glow)"':''}/>`;}
+  return o;}
+function render(){
+  const dark=theme==='lights';
+  let o='<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  o+=`<rect width="390" height="${VH}" fill="${dark?'#0E1630':'#FBFAF6'}"/>`+(dark?stars():'');
+  if(S.status==='won') o+=`<g class="grow">${picture(true)}</g>`+confetti();
+  else o+=tangle()+row()+`<g class="${S.fx&&S.fx.filled?'bump':''}">${picture(false)}</g>`+impactFx();
+  svg.innerHTML=o;
+  svg.setAttribute('data-open',S.slots.filter(x=>x&&x.n<x.need).map(x=>x.c).join(','));
+  svg.setAttribute('data-busy',S.busy?'1':'0'); progress();
+  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare;
+  ov.classList.toggle('on',S.status!=='play');
+  ov.style.background=S.status==='won'?'none':'';
+  if(S.status==='won'){document.getElementById('overTitle').textContent='Level '+LV.num+' complete';document.getElementById('overText').textContent=extra?'Finished with one extra spare slot.':`Finished with ${LV.spare} spare slots.`;document.getElementById('rescue').style.display='none';}
+  if(S.status==='lost'){document.getElementById('overTitle').textContent='Out of space';document.getElementById('overText').textContent='That colour was not needed yet and every spare slot was full. In the real game, one more slot is the rescue.';document.getElementById('rescue').style.display=extra?'none':'';}
+  document.getElementById('nextLv').style.display=(S.status==='won'&&(+document.getElementById('level').value)<LEVELS.length-1)?'':'none';
+}
+// ---------- motion ----------
+const reduce=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
+const easeIO=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const easeOut=k=>1-Math.pow(1-k,3);
+function anim(ms,step,ez){ez=ez||easeIO;return new Promise(res=>{
+  if(reduce()){step(1);res();return;}
+  const t0=performance.now();(function f(now){const k=Math.min(1,Math.max(0,(now-t0)/ms));step(ez(k));k<1?requestAnimationFrame(f):res();})(t0);});}
+const wait=ms=>new Promise(r=>setTimeout(r,reduce()?0:ms));
+function drop(c,from,to,ms,r){
+  const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,r||14); svg.appendChild(g);
+  const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','9'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity','.3'); svg.insertBefore(tr,g);
+  const ang=Math.atan2(to[1]-from[1],to[0]-from[0])*180/Math.PI-90; let px=from[0],py=from[1];
+  return anim(ms,k=>{const lift=k<.22?-Math.sin(k/.22*Math.PI)*9:0,e=k<.22?0:Math.pow((k-.22)/.78,2.2);
+    const x=from[0]+(to[0]-from[0])*e,y=from[1]+(to[1]-from[1])*e+lift,st=1+e*.45,sq=k<.22?1+Math.sin(k/.22*Math.PI)*.18:1/Math.sqrt(st);
+    g.setAttribute('transform',`translate(${x} ${y}) rotate(${ang}) scale(${sq} ${k<.22?1/sq:st})`); tr.setAttribute('d',`M${px} ${py} L${x} ${y}`); px+=(x-px)*.3; py+=(y-py)*.3;},k=>k).then(()=>{g.remove();tr.remove();});
+}
+function fly(c,from,to,ms,arc,opt){
+  const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,11); svg.appendChild(g);
+  const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','4'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity',opt&&opt.trail===false?'0':'.35'); svg.insertBefore(tr,g);
+  let px=from[0],py=from[1];
+  return anim(ms,k=>{const x=from[0]+(to[0]-from[0])*k,y=from[1]+(to[1]-from[1])*k-Math.sin(k*Math.PI)*arc,s=1+Math.sin(k*Math.PI)*(arc?.18:0);
+    g.setAttribute('transform',`translate(${x} ${y}) scale(${s})`); tr.setAttribute('d',`M${px} ${py} L${x} ${y}`); px+=(x-px)*.35; py+=(y-py)*.35;},easeOut).then(()=>{g.remove();tr.remove();});
+}
+function poof(c,at){
+  const g=document.createElementNS(NS,'circle'); g.setAttribute('cx',at[0]); g.setAttribute('cy',at[1]); g.setAttribute('fill','none'); g.setAttribute('stroke',PAL[theme][c]); g.setAttribute('stroke-width','3'); svg.appendChild(g);
+  return anim(260,k=>{g.setAttribute('r',(8+k*20).toFixed(1)); g.setAttribute('opacity',(1-k).toFixed(2));},easeOut).then(()=>g.remove());
+}
+// ---------- rules ----------
+async function settle(){
+  let again=true;
+  while(again){ again=false;
+    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k];
+      if(o&&o.n>=o.need){ again=true; await wait(90);
+        const c=o.c,sec=o.sec,loc=sectionCentre(c,sec),to=[MX+loc[0]*MS,MY+loc[1]*MS],ctr=[slotGeo().o[k].x,ROWY],from=[];
+        for(let i=0;i<o.need;i++) from.push(pipPos(k,i));
+        S.fx={charge:k}; S.wake=null; render(); await wait(200);
+        o.n=0; S.fx=null; render();
+        await Promise.all(from.map(f=>fly(c,f,ctr,150,0,{trail:false})));
+        await drop(c,ctr,to,430,11+o.need*1.6);
+        S.secDone[c]=(S.secDone[c]||0)+1;
+        openSlot(k);
+        S.fx={filled:c,sec:sec,opened:k,impact:to,local:loc}; render();
+        const rc=svg.querySelector('#revealC');
+        if(rc) await anim(620,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(300);
+        await wait(90);
+      }
+    }
+    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o||o.n>=o.need) continue;
+      const i=S.spare.indexOf(o.c);
+      if(i>=0){ again=true; S.spare[i]=null; S.fx=null; S.wake=null; render();
+        await fly(o.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; render(); await wait(120); }
+    }
+  }
+}
+// places beads one by one; returns false if a bead had nowhere to go
+async function place(beads,from){
+  while(beads.length){
+    const c=beads[0],k=S.slots.findIndex(o=>o&&o.c===c&&o.n<o.need);
+    if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; }
+    else { const i=S.spare.indexOf(null);
+      if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; return false; }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; }
+    beads.shift(); render(); await settle();
+  }
+  return true;
+}
+function finish(){
+  if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;}
+  S.busy=false; if(S.status!=='play') render(); else svg.setAttribute('data-busy','0');
+  if(S.status==='play') armHint();
+  if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
+}
+async function tap(t){
+  if(S.status!=='play'||S.cleared.has(t)) return;
+  if(S.busy){pending=t;return;}
+  clearTimeout(hintTimer); S.hint=false;
+  const lk=T[t].link&&!S.cleared.has(T[t].link)?T[t].link:null;
+  if(!tappable(t)){
+    let bl=(BLOCK[t]||[]).filter(b=>!S.cleared.has(b)); if(lk) bl=bl.concat((BLOCK[lk]||[]).filter(b=>!S.cleared.has(b)));
+    S.flash=bl; S.fx=null; S.wake=null; S.busy=true; render();
+    const mine=svg.querySelectorAll(`[data-bead="${t}"]`),pe=svg.querySelector(`[data-path="${t}"]`),L=pe.getTotalLength();
+    await anim(300,k=>{const s=Math.sin(k*Math.PI)*Math.min(18,L*.14),a=pe.getPointAtLength(s),b=pe.getPointAtLength(L-s);
+      mine[0].setAttribute('transform',`translate(${a.x} ${a.y})`);mine[1].setAttribute('transform',`translate(${b.x} ${b.y})`);},k=>k);
+    setTimeout(()=>{if(S.flash){S.flash=null; if(!S.busy&&S.status==='play') render();}},450);
+    finish(); return;
+  }
+  S.busy=true; S.flash=null; S.fx=null; S.wake=null; if(S.hint===false) render(); svg.setAttribute('data-busy','1');
+  const group=lk?[t,lk]:[t],tg=svg.querySelector('#tangle'),parts=[];
+  for(const g of group){ const pe=svg.querySelector(`[data-path="${g}"]`),gl=[...svg.querySelectorAll(`[data-glowp="${g}"]`)],bs=svg.querySelectorAll(`[data-bead="${g}"]`);
+    bs.forEach(b=>tg.appendChild(b)); gl.forEach(x=>x.classList.remove('breathe')); parts.push({g,pe,gl,bs,L:pe.getTotalLength()}); }
+  const Lmax=Math.max(...parts.map(p=>p.L)),dur=Math.max(230,Math.min(540,170+Lmax*.95));
+  await anim(dur,k=>{ for(const p of parts){ const s=k*p.L/2,a=p.pe.getPointAtLength(s),b=p.pe.getPointAtLength(p.L-s),da=`0 ${s} ${Math.max(0,p.L-2*s)} ${p.L}`,sc=1+Math.sin(k*Math.PI)*.12;
+    p.pe.setAttribute('stroke-dasharray',da); p.gl.forEach(x=>x.setAttribute('stroke-dasharray',da));
+    p.bs[0].setAttribute('transform',`translate(${a.x} ${a.y}) scale(${sc})`);p.bs[1].setAttribute('transform',`translate(${b.x} ${b.y}) scale(${sc})`);} });
+  const before=new Set(Object.keys(T).filter(x=>!S.cleared.has(x)&&tappable(x)));
+  const jobs=parts.map(p=>{const m=p.pe.getPointAtLength(p.L/2); p.pe.remove(); p.gl.forEach(x=>x.remove()); p.bs.forEach(b=>b.remove()); return {g:p.g,from:[m.x,m.y+TY]};});
+  for(const j of jobs) S.cleared.add(j.g);
+  let ok=true;
+  for(const j of jobs){ const c=T[j.g].c;
+    if(c==='blank'){ await poof('blank',j.from); continue; }
+    ok=await place(T[j.g].thick?[c,c]:[c],j.from);
+    if(!ok){ // keep any beads still waiting from the linked partner
+      const rest=jobs.slice(jobs.indexOf(j)+1).filter(x=>T[x.g].c!=='blank').flatMap(x=>T[x.g].thick?[T[x.g].c,T[x.g].c]:[T[x.g].c]);
+      S.overflow.beads=S.overflow.beads.concat(rest); break; }
+  }
+  if(ok){ S.wake=Object.keys(T).filter(x=>!S.cleared.has(x)&&tappable(x)&&!before.has(x)); S.fx=S.fx&&S.fx.land?S.fx:null; render(); }
+  if(!ok) pending=null;
+  finish();
+}
+svg.addEventListener('click',e=>{const el=e.target.closest('[data-t]'); if(el) tap(el.getAttribute('data-t'));});
+svg.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const el=e.target.closest('[data-t]'); if(el){e.preventDefault();tap(el.getAttribute('data-t'));}}});
+document.getElementById('theme').addEventListener('change',e=>{theme=e.target.value; hud(); if(!S.busy) render();});
+document.getElementById('level').addEventListener('change',reset);
+document.getElementById('restart').addEventListener('click',reset);
+document.getElementById('again').addEventListener('click',reset);
+document.getElementById('rescue').addEventListener('click',async()=>{const ov=S.overflow;S.overflow=null;S.spare.push(null);S.status='play';S.busy=true;S.fx=null;render();await place(ov.beads,ov.from);finish();});
+document.getElementById('level').innerHTML=LEVELS.map((l,i)=>`<option value="${i}">${l.num}. ${l.name} · ${l.cat} · D${l.diff}</option>`).join('');
+document.getElementById('nextLv').addEventListener('click',()=>{const el=document.getElementById('level'); el.value=String(Math.min(LEVELS.length-1,(+el.value)+1)); reset();});
+const drawer=document.getElementById('drawer');
+document.getElementById('menuBtn').addEventListener('click',()=>drawer.classList.add('on'));
+document.getElementById('closeDrawer').addEventListener('click',()=>drawer.classList.remove('on'));
+document.getElementById('level').addEventListener('change',()=>drawer.classList.remove('on'));
+document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='play')return;clearTimeout(hintTimer);S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}});
+(function(){ // start level and theme from the address, else the last level played
+  let n=null,q=null; try{q=new URLSearchParams(location.search);}catch(e){}
+  if(q&&q.get('level')) n=parseInt(q.get('level'),10);
+  if(n==null||isNaN(n)){try{n=parseInt(localStorage.getItem('stitch.level')||'1',10);}catch(e){n=1;}}
+  const i=LEVELS.findIndex(l=>l.num===n); document.getElementById('level').value=String(i<0?0:i);
+  if(q&&q.get('theme')==='lights'){theme='lights';document.getElementById('theme').value='lights';}
+  if(q&&q.get('dev')==='1') drawer.classList.add('on');
+})();
+reset();
+})();

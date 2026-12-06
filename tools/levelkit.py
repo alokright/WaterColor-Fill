@@ -1,0 +1,136 @@
+import json, re, random, statistics, copy, sys
+sys.path.insert(0,'/home/claude/kit')
+from shapes import PICS
+from geo import analyse
+# ---- pictures: ten new + five earlier ones ----
+pics={n:{"T":copy.deepcopy(p.T),"sections":copy.deepcopy(p.sections)} for n,p in PICS.items()}
+old=json.load(open('/home/claude/levels/levels.json'))
+fills=json.loads(re.search(r'const FILLS=(\{.*?\});\n',open('/home/claude/play/index.html').read(),re.S).group(1))
+for lv in old:
+    T=lv["T"]; by={}
+    for t,v in T.items(): by.setdefault(v["c"],[]).append(t)
+    fl={}
+    for c,d in fills[lv["name"]]: fl.setdefault(c,[]).append(d)
+    secs={c:[{"tracks":ts[i:i+2],"fill":(fl.get(c,[None]*9)[i//2] if i//2<len(fl.get(c,[])) else None)} for i in range(0,len(ts),2)] for c,ts in by.items()}
+    pics[lv["name"]]={"T":copy.deepcopy(T),"sections":secs}
+TARGET={1:99,2:95,3:86,4:78,5:62,6:52,7:38,8:30,9:20,10:15}
+SPECS=[
+ dict(pic="Sun",cat="Core",diff=1,test="Tap a track, fill a slot, colour the picture. Nothing is held."),
+ dict(pic="Ice cream",cat="Core",diff=1,test="First held track: the scoop's beads sit on the cone."),
+ dict(pic="Tree",cat="Core",diff=1,test="First use of a spare slot."),
+ dict(pic="Mushroom",cat="Core",diff=2,test="Two holders on one track."),
+ dict(pic="Snowman",cat="Core",diff=3,test="First chain: head, then middle, then base."),
+ dict(pic="Butterfly",cat="Core",diff=2,test="Fourth colour arrives."),
+ dict(pic="Cupcake",cat="Core",diff=2,test="Two-step chain with four colours."),
+ dict(pic="Car",cat="Core",diff=3,test="Order pressure begins: needed colours are sometimes held."),
+ dict(pic="Rocket",cat="Core",diff=3,test="Wider board, 14 tracks."),
+ dict(pic="Castle",cat="Core",diff=5,test="First hard level: awkward section order on a deep chain."),
+ dict(pic="Flower",cat="Blank tracks",diff=2,blank=["stem","cloud"],test="Grey tracks vanish when tapped and fill no slot."),
+ dict(pic="House",cat="Blank tracks",diff=5,blank=["smoke","cloud"],test="A grey track holds a coloured one; clearing it is free."),
+ dict(pic="Fish",cat="Two spare slots",diff=5,spare=2,test="Only two spare slots."),
+ dict(pic="Sailboat",cat="Two spare slots",diff=6,spare=2,test="Two spare slots with an awkward order."),
+ dict(pic="Cupcake",cat="Thick tracks",diff=3,thick=["stripeL","stripeR"],test="A thick track counts as two beads."),
+ dict(pic="Cat",cat="Thick tracks",diff=6,thick=["wL1","wR1"],test="Thick tracks fill two spare slots when not needed."),
+ dict(pic="Car",cat="Mixed dot counts",diff=4,regroup={"violet":[3,1],"blue":[1,3]},test="Slots need one, two or three beads."),
+ dict(pic="Castle",cat="Mixed dot counts",diff=6,regroup={"yellow":[3,1],"coral":[1,3],"violet":[1,1,2]},test="Three-bead slots keep a colour open longer."),
+ dict(pic="Rocket",cat="One outlined slot",diff=7,open=1,test="Only one colour is needed at a time."),
+ dict(pic="House",cat="One outlined slot",diff=8,open=1,test="One outlined slot on a chained board."),
+ dict(pic="Snowman",cat="Mystery tracks",diff=4,mystery=True,test="Held tracks hide their colour until they are free."),
+ dict(pic="Cat",cat="Mystery tracks",diff=8,mystery=True,spare=2,test="Hidden colours with two spare slots."),
+ dict(pic="Sailboat",cat="Linked tracks",diff=5,links=[["bird","sun"],["wave1","hull"]],test="Tapping one linked track clears its partner too."),
+ dict(pic="Fish",cat="Linked tracks",diff=9,spare=2,links=[["bub1","eye"],["finT","weed2"],["bub2","finB"]],test="Linked pairs with two spare slots."),
+]
+def build(spec):
+    p=copy.deepcopy(pics[spec["pic"]]); T=p["T"]; S=p["sections"]
+    for t in spec.get("blank",[]):
+        T[t]["c"]="blank"
+        for c in list(S):
+            for s in S[c]:
+                if t in s["tracks"]: s["tracks"].remove(t)
+            S[c]=[s for s in S[c] if s["tracks"]]
+            if not S[c]: del S[c]
+    for t in spec.get("thick",[]):
+        T[t]["thick"]=True; c=T[t]["c"]; new=[]
+        for s in S[c]:
+            if t in s["tracks"]:
+                rest=[x for x in s["tracks"] if x!=t]; subs=(s["fill"] or "").replace(" M","|M").split("|") if s["fill"] else []
+                new.append({"tracks":[t],"fill":subs[0] if len(subs)==len(s["tracks"]) else None})
+                if rest: new.append({"tracks":rest,"fill":(subs[1] if len(subs)==len(s["tracks"]) else None)})
+            else: new.append(s)
+        S[c]=new
+    for c,sizes in spec.get("regroup",{}).items():
+        ts=[t for s in S[c] for t in s["tracks"]]; fl={s["tracks"][0]:s["fill"] for s in S[c]}; new=[]; i=0
+        for z in sizes:
+            g=ts[i:i+z]; i+=z; f=" ".join(fl[t] for t in g if fl.get(t))
+            new.append({"tracks":g,"fill":f or None})
+        assert i==len(ts); S[c]=new
+    B,warn=analyse(T)
+    for a,b in spec.get("links",[]): T[a]["link"]=b; T[b]["link"]=a
+    if spec.get("mystery"):
+        for t in B: T[t]["mystery"]=True
+    for c in S:
+        for s in S[c]: s["need"]=sum(2 if T[t].get("thick") else 1 for t in s["tracks"])
+    return T,S,B,warn
+def play(T,S,B,order,cap,nopen,policy,rng):
+    names=list(T); cleared=set(); ptr={c:0 for c in S}; q=list(order); slots=[None]*nopen; spare=[]
+    def openslot(k):
+        if q:
+            c=q.pop(0); slots[k]=[c,S[c][ptr[c]]["need"],0]; ptr[c]+=1
+        else: slots[k]=None
+    for k in range(nopen): openslot(k)
+    def settle():
+        ch=True
+        while ch:
+            ch=False
+            for k in range(nopen):
+                s=slots[k]
+                if s and s[2]>=s[1]: openslot(k); ch=True
+            for k in range(nopen):
+                s=slots[k]
+                while s and s[2]<s[1] and s[0] in spare: spare.remove(s[0]); s[2]+=1; ch=True
+    free=lambda t:t not in cleared and all(b in cleared for b in B.get(t,[]))
+    while len(cleared)<len(names):
+        tap=[t for t in names if free(t) and (not T[t].get("link") or free(T[t]["link"]) )]
+        if not tap: return False
+        want={s[0] for s in slots if s and s[2]<s[1]}
+        w=[t for t in tap if T[t]["c"] in want]; bl=[t for t in tap if T[t]["c"]=="blank"]
+        if policy=="random": t=rng.choice(tap)
+        elif policy=="careful": t=rng.choice(w or bl or tap)
+        else:
+            nx=[t for t in tap if T[t]["c"] in q[:2]]; hd=[t for t in tap if T[t]["c"] in spare]
+            t=rng.choice(w or bl or nx or hd or tap)
+        group=[t]+([T[t]["link"]] if T[t].get("link") else [])
+        for g in group:
+            cleared.add(g); c=T[g]["c"]
+            if c=="blank": continue
+            for _ in range(2 if T[g].get("thick") else 1):
+                s=next((s for s in slots if s and s[0]==c and s[2]<s[1]),None)
+                if s: s[2]+=1
+                else:
+                    spare.append(c)
+                    if len(spare)>cap: return False
+                settle()
+    return all(s is None for s in slots) and not spare
+def choose(T,S,B,cap,nopen,target,rng,tries=70):
+    secs=[c for c in S for _ in S[c]]; best=None; seen=set()
+    for _ in range(tries):
+        o=secs[:]; rng.shuffle(o)
+        if tuple(o) in seen: continue
+        seen.add(tuple(o))
+        if not any(play(T,S,B,o,cap,nopen,"planner",rng) for _ in range(40)): continue
+        w=100*statistics.mean(play(T,S,B,o,cap,nopen,"careful",rng) for _ in range(60))
+        if best is None or abs(w-target)<abs(best[0]-target): best=(w,o)
+    w,o=best
+    w=100*statistics.mean(play(T,S,B,o,cap,nopen,"careful",rng) for _ in range(400))
+    r=100*statistics.mean(play(T,S,B,o,cap,nopen,"random",rng) for _ in range(400))
+    rs=100*statistics.mean(play(T,S,B,o,cap+1,nopen,"careful",rng) for _ in range(400))
+    return o,round(w),round(r),round(rs)
+out=[]; rng=random.Random(12)
+for i,spec in enumerate(SPECS):
+    T,S,B,warn=build(spec); cap=spec.get("spare",3); nopen=spec.get("open",2)
+    o,w,r,rs=choose(T,S,B,cap,nopen,TARGET[spec["diff"]],rng)
+    cols=len(S)
+    lab="friendly" if w>=90 else ("mixed" if w>=60 else "awkward")
+    print(f"{i+1:2d} {spec['pic']:10s} {spec['cat']:18s} diff {spec['diff']} target {TARGET[spec['diff']]:3d} | careful {w:3d} random {r:3d} rescue +{rs-w:3d} | {cols} colours {len(T)} tracks spare {cap} open {nopen} | {lab} {warn}")
+    out.append(dict(num=i+1,name=spec["pic"],cat=spec["cat"],diff=spec["diff"],target=TARGET[spec["diff"]],scriptWin=w,randomWin=r,rescueGain=rs-w,order=lab,spare=cap,open=nopen,colours=cols,tracks=len(T),test=spec["test"],T=T,BLOCK=B,sections=S,queue=o))
+json.dump(out,open('levels24.json','w'))
