@@ -72,42 +72,59 @@ def build(spec):
         for s in S[c]: s["need"]=sum(2 if T[t].get("thick") else 1 for t in s["tracks"])
     return T,S,B,warn
 def play(T,S,B,order,cap,nopen,policy,rng):
-    names=list(T); cleared=set(); ptr={c:0 for c in S}; q=list(order); slots=[None]*nopen; spare=[]
+    """A slot shows a colour. The first bead in it claims it for that track's part (section);
+    after that only the same part's tracks fill it. Other beads wait in spare slots."""
+    names=list(T); cleared=set(); q=list(order); slots=[None]*nopen; spare=[]
+    secof={t:(c,k) for c in S for k,s in enumerate(S[c]) for t in s["tracks"]}
     def openslot(k):
-        if q:
-            c=q.pop(0); slots[k]=[c,S[c][ptr[c]]["need"],0]; ptr[c]+=1
-        else: slots[k]=None
+        slots[k]=[q.pop(0),None,0,None] if q else None      # colour, need, filled, section
     for k in range(nopen): openslot(k)
+    def room(s,c,sec): return s and s[0]==c and ((s[3] is None) or (s[3]==sec and s[2]<s[1]))
+    def put(s,c,sec):
+        if s[3] is None: s[3]=sec; s[1]=S[c][sec]["need"]; s[2]=0
+        s[2]+=1
     def settle():
         ch=True
         while ch:
             ch=False
             for k in range(nopen):
                 s=slots[k]
-                if s and s[2]>=s[1]: openslot(k); ch=True
+                if s and s[3] is not None and s[2]>=s[1]: openslot(k); ch=True
             for k in range(nopen):
                 s=slots[k]
-                while s and s[2]<s[1] and s[0] in spare: spare.remove(s[0]); s[2]+=1; ch=True
+                if not s: continue
+                if s[3] is not None:
+                    while s[2]<s[1] and (s[0],s[3]) in spare: spare.remove((s[0],s[3])); s[2]+=1; ch=True
+                else:
+                    cand=[b for b in spare if b[0]==s[0] and not any(o is not s and o and o[0]==b[0] and o[3]==b[1] for o in slots)]
+                    if cand:
+                        best=max(set(cand),key=lambda b:(cand.count(b),-spare.index(b)))
+                        spare.remove(best); put(s,best[0],best[1]); ch=True
     free=lambda t:t not in cleared and all(b in cleared for b in B.get(t,[]))
+    def wanted(t):
+        if T[t]["c"]=="blank": return False
+        c,sec=secof[t]
+        return any(s and s[0]==c and s[3]==sec and s[2]<s[1] for s in slots) or any(s and s[0]==c and s[3] is None for s in slots)
     while len(cleared)<len(names):
-        tap=[t for t in names if free(t) and (not T[t].get("link") or free(T[t]["link"]) )]
+        tap=[t for t in names if free(t) and (not T[t].get("link") or free(T[t]["link"]))]
         if not tap: return False
-        want={s[0] for s in slots if s and s[2]<s[1]}
-        w=[t for t in tap if T[t]["c"] in want]; bl=[t for t in tap if T[t]["c"]=="blank"]
+        w=[t for t in tap if wanted(t)]; bl=[t for t in tap if T[t]["c"]=="blank"]
         if policy=="random": t=rng.choice(tap)
         elif policy=="careful": t=rng.choice(w or bl or tap)
         else:
-            nx=[t for t in tap if T[t]["c"] in q[:2]]; hd=[t for t in tap if T[t]["c"] in spare]
-            t=rng.choice(w or bl or nx or hd or tap)
+            claimed=[t for t in w if any(s and s[3]==secof[t][1] and s[0]==secof[t][0] for s in slots)]
+            nx=[t for t in tap if T[t]["c"] in q[:2]]; hd=[t for t in tap if T[t]["c"]!="blank" and secof[t] in spare]
+            t=rng.choice(claimed or w or bl or hd or nx or tap)
         group=[t]+([T[t]["link"]] if T[t].get("link") else [])
         for g in group:
-            cleared.add(g); c=T[g]["c"]
-            if c=="blank": continue
+            cleared.add(g)
+            if T[g]["c"]=="blank": continue
+            c,sec=secof[g]
             for _ in range(2 if T[g].get("thick") else 1):
-                s=next((s for s in slots if s and s[0]==c and s[2]<s[1]),None)
-                if s: s[2]+=1
+                s=next((s for s in slots if s and s[0]==c and s[3]==sec and s[2]<s[1]),None) or next((s for s in slots if s and s[0]==c and s[3] is None),None)
+                if s: put(s,c,sec)
                 else:
-                    spare.append(c)
+                    spare.append((c,sec))
                     if len(spare)>cap: return False
                 settle()
     return all(s is None for s in slots) and not spare

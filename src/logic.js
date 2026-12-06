@@ -7,11 +7,23 @@ const PAL={
 const REG=['coral','yellow','green','blue','violet','brown'];
 const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
-let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, WIN={s:1,tx:0,ty:190};
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, secOf={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, WIN={s:1,tx:0,ty:190};
 
+// A slot shows a colour. The first bead in it claims it for that track's part of the picture;
+// after that, only the same part's tracks fill it.
+function freeParts(c,skip){ // parts of colour c not yet coloured and not claimed by another slot
+  const out=[]; LV.sections[c].forEach((sc,i)=>{ if(S.secDone[c]&&S.secDone[c].has(i)) return; if(S.slots.some(o=>o&&o!==skip&&o.c===c&&o.sec===i)) return; out.push(i); }); return out;
+}
+function shownNeed(c,skip){const ns=freeParts(c,skip).map(i=>LV.sections[c][i].need); return ns.length?Math.max(...ns):2;}
 function openSlot(k){
-  if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
+  if(S.queue.length){const c=S.queue.shift(); S.slots[k]={c,need:2,n:0,sec:null}; S.slots[k].need=shownNeed(c,S.slots[k]);}
   else S.slots[k]=null;
+}
+function claim(o,sec){o.sec=sec;o.need=LV.sections[o.c][sec].need;o.n=0;}
+function slotFor(c,sec){ // index of the slot that takes this bead, or -1
+  let k=S.slots.findIndex(o=>o&&o.c===c&&o.sec===sec&&o.n<o.need);
+  if(k<0) k=S.slots.findIndex(o=>o&&o.c===c&&o.sec===null);
+  return k;
 }
 function reset(){
   LV=LEVELS[+document.getElementById('level').value||0]; T=LV.T; BLOCK=LV.BLOCK; ends={}; mids={};
@@ -22,10 +34,11 @@ function reset(){
     try{const bb=p.getBBox(); x0=Math.min(x0,bb.x);y0=Math.min(y0,bb.y);x1=Math.max(x1,bb.x+bb.width);y1=Math.max(y1,bb.y+bb.height);}catch(e){}}
   if(x1>x0){const bw=x1-x0+24,bh=y1-y0+24,sc=Math.min(300/bw,340/bh,1.3); WIN={s:sc,tx:195-(x0+x1)/2*sc,ty:468-(y0+y1)/2*sc};}
   fillList=[]; linkIdx={}; let li=0; for(const t in T){const k=T[t].link; if(k&&linkIdx[t]===undefined){linkIdx[t]=linkIdx[k]=li++;}}
-  for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
+  secOf={};
+  for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ s.tracks.forEach(t=>secOf[t]=k); if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
   fillList.sort((x,y)=>y.a-x.a);
   p.remove();
-  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
   for(let k=0;k<LV.open;k++) openSlot(k);
   pending=null; devHeader(); hud(); render(); armHint();
   try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
@@ -52,14 +65,13 @@ function hud(){
   document.getElementById('phone').setAttribute('data-theme',theme);
 }
 function progress(){
-  let total=0,done=0; for(const c in LV.sections){total+=LV.sections[c].length;done+=(S.secDone[c]||0);}
+  let total=0,done=0; for(const c in LV.sections){total+=LV.sections[c].length;done+=(S.secDone[c]?S.secDone[c].size:0);}
   const pct=total?Math.round(100*done/total):0; document.getElementById('progFill').style.width=pct+'%'; document.getElementById('prog').setAttribute('aria-valuenow',pct);
 }
 function armHint(){clearTimeout(hintTimer);hintTimer=setTimeout(()=>{if(S.status==='play'){S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}}},10000);}
 function isFree(t){return (BLOCK[t]||[]).every(b=>S.cleared.has(b));}
 function tappable(t){return isFree(t)&&(!T[t].link||S.cleared.has(T[t].link)||isFree(T[t].link));}
-function wantsColour(c){return S.slots.some(s=>s&&s.c===c&&s.n<s.need);}
-function isWanted(t){return tappable(t)&&(T[t].c==='blank'||wantsColour(T[t].c));}
+function isWanted(t){return tappable(t)&&(T[t].c==='blank'||slotFor(T[t].c,secOf[t])>=0);}
 function shown(t){return (T[t].mystery&&!isFree(t))?'hidden':T[t].c;}
 function fxc(kind,v){return S.fx&&S.fx[kind]===v;}
 
@@ -128,7 +140,7 @@ function row(){
   });
   const empty=S.spare.filter(h=>!h).length;
   G.h.forEach((g,i)=>{
-    const c=S.spare[i],x=g.x-g.w/2,last=!c&&empty===1;
+    const c=S.spare[i]?S.spare[i].c:null,x=g.x-g.w/2,last=!c&&empty===1;
     o+=`<rect x="${x}" y="${ROWY-25}" width="${g.w}" height="50" rx="14" fill="${dark?'#121A36':'#F1EEE6'}" stroke="${dark?'#3A456B':'#C4C0B5'}" stroke-width="2"/>`;
     if(last) o+=`<rect class="warn" x="${x-3}" y="${ROWY-28}" width="${g.w+6}" height="56" rx="16" fill="none" stroke="#E8483A" stroke-width="3"/>`;
     if(c) o+=`<g transform="translate(${g.x} ${ROWY})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,11)}</g></g>`;
@@ -141,15 +153,14 @@ function picture(big){
   let o=`<g transform="translate(${tx} ${ty}) scale(${s})">`,top='';
   const fc=S.fx&&S.fx.filled,fk=S.fx&&S.fx.sec,R=x=>`<g clip-path="url(#reveal)">${x}</g>`,grey=dark?'#2C3A63':'#C9C6BD';
   if(fc){const ip=S.fx.local;o+=`<clipPath id="reveal"><circle id="revealC" cx="${ip[0]}" cy="${ip[1]}" r="0"/></clipPath>`;}
-  for(const f of fillList){ const done=f.k<(S.secDone[f.c]||0), fresh=done&&fc===f.c&&f.k===fk;
+  for(const f of fillList){ const done=!!(S.secDone[f.c]&&S.secDone[f.c].has(f.k)), fresh=done&&fc===f.c&&f.k===fk;
     if(dark){ if(done){const e=`<path d="${f.d}" fill="${P[f.c]}" opacity=".2"/>`; o+=fresh?R(e):e;} }
     else { if(fresh) o+=`<path d="${f.d}" fill="#FFFFFF"/>`+R(`<path d="${f.d}" fill="${P[f.c]}" opacity=".92"/>`); else o+=`<path d="${f.d}" fill="${done?P[f.c]:'#FFFFFF'}" opacity="${done?.92:1}"/>`; }
   }
-  const openSec={}; S.slots.forEach(sl=>{if(sl) openSec[sl.c+':'+sl.sec]=1;});
-  const secOf={}; for(const c in LV.sections) LV.sections[c].forEach((sc,k)=>sc.tracks.forEach(t=>secOf[t]=k));
+  const openSec={}; S.slots.forEach(sl=>{ if(!sl) return; if(sl.sec!==null) openSec[sl.c+':'+sl.sec]=1; else freeParts(sl.c,sl).forEach(i=>openSec[sl.c+':'+i]=1); });
   for(const t in T){ const c=T[t].c,d=T[t].d,w=T[t].thick?9:5;
     if(c==='blank'){ o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`; continue; }
-    const k=secOf[t],done=k<(S.secDone[c]||0),fresh=done&&fc===c&&k===fk;
+    const k=secOf[t],done=!!(S.secDone[c]&&S.secDone[c].has(k)),fresh=done&&fc===c&&k===fk;
     if(done){
       const e=dark?`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+3}" stroke-linecap="round" opacity=".55" filter="url(#glow)"/><path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w-1}" stroke-linecap="round"/>`
                   :`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+2}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -218,6 +229,7 @@ function render(){
   else o+=tangle()+row()+`<g class="${S.fx&&S.fx.filled?'bump':''}">${picture(false)}</g>`+impactFx();
   svg.innerHTML=o;
   svg.setAttribute('data-open',S.slots.filter(x=>x&&x.n<x.need).map(x=>x.c).join(','));
+  svg.setAttribute('data-want',S.status==='play'?Object.keys(T).filter(t=>!S.cleared.has(t)&&isWanted(t)).join(','):'');
   svg.setAttribute('data-busy',S.busy?'1':'0'); progress();
   const ov=document.getElementById('over'),extra=S.spare.length>LV.spare,last=(+document.getElementById('level').value)>=LEVELS.length-1;
   ov.classList.toggle('on',S.status!=='play'); ov.setAttribute('data-state',S.status);
@@ -265,14 +277,14 @@ async function settle(){
   let again=true;
   while(again){ again=false;
     for(let k=0;k<S.slots.length;k++){ const o=S.slots[k];
-      if(o&&o.n>=o.need){ again=true; await wait(90);
+      if(o&&o.sec!==null&&o.n>=o.need){ again=true; await wait(90);
         const c=o.c,sec=o.sec,loc=sectionCentre(c,sec),to=[MX+loc[0]*MS,MY+loc[1]*MS],ctr=[slotGeo().o[k].x,ROWY],from=[];
         for(let i=0;i<o.need;i++) from.push(pipPos(k,i));
         S.fx={charge:k}; S.wake=null; render(); FX.charge(); await wait(200);
         o.n=0; S.fx=null; render();
         await Promise.all(from.map(f=>fly(c,f,ctr,150,0,{trail:false})));
         await drop(c,ctr,to,430,11+o.need*1.6);
-        S.secDone[c]=(S.secDone[c]||0)+1;
+        (S.secDone[c]=S.secDone[c]||new Set()).add(sec);
         openSlot(k);
         S.fx={filled:c,sec:sec,opened:k,impact:to,local:loc}; render(); FX.fill();
         const rc=svg.querySelector('#revealC');
@@ -280,21 +292,28 @@ async function settle(){
         await wait(90);
       }
     }
-    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o||o.n>=o.need) continue;
-      const i=S.spare.indexOf(o.c);
-      if(i>=0){ again=true; S.spare[i]=null; S.fx=null; S.wake=null; render();
-        await fly(o.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; FX.hop(); render(); await wait(120); }
+    for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o) continue;
+      let i=-1;
+      if(o.sec!==null){ if(o.n<o.need) i=S.spare.findIndex(b=>b&&b.c===o.c&&b.k===o.sec); }
+      else { // an unclaimed slot takes the waiting part with the most beads ready
+        const fp=freeParts(o.c,o),cnt={}; S.spare.forEach(b=>{ if(b&&b.c===o.c&&fp.includes(b.k)) cnt[b.k]=(cnt[b.k]||0)+1; });
+        let best=null; for(const key in cnt) if(best===null||cnt[key]>cnt[best]) best=key;
+        if(best!==null){ i=S.spare.findIndex(b=>b&&b.c===o.c&&b.k===+best); claim(o,+best); }
+      }
+      if(i>=0){ again=true; const b=S.spare[i]; S.spare[i]=null; S.fx=null; S.wake=null; render();
+        await fly(b.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; FX.hop(); render(); await wait(120); }
     }
   }
 }
 // places beads one by one; returns false if a bead had nowhere to go
 async function place(beads,from){
   while(beads.length){
-    const c=beads[0],k=S.slots.findIndex(o=>o&&o.c===c&&o.n<o.need);
-    if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; FX.land(); }
+    const b=beads[0],c=b.c,k=slotFor(c,b.k);
+    if(k>=0){ const o=S.slots[k]; if(o.sec===null){ claim(o,b.k); render(); }
+      await fly(c,from,pipPos(k,o.n),330,40); o.n++; S.fx={land:'o'+k}; FX.land(); }
     else { const i=S.spare.indexOf(null);
       if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; FX.lose(); return false; }
-      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); S.maxSpare=Math.max(S.maxSpare,S.spare.filter(Boolean).length); }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]={c,k:b.k}; S.fx={land:'h'+i}; FX.spare(); S.maxSpare=Math.max(S.maxSpare,S.spare.filter(Boolean).length); }
     beads.shift(); render(); await settle();
   }
   return true;
@@ -337,9 +356,9 @@ async function tap(t){
   let ok=true;
   for(const j of jobs){ const c=T[j.g].c;
     if(c==='blank'){ FX.poof(); await poof('blank',j.from); continue; }
-    ok=await place(T[j.g].thick?[c,c]:[c],j.from);
+    const bd={c,k:secOf[j.g]}; ok=await place(T[j.g].thick?[bd,{c,k:bd.k}]:[bd],j.from);
     if(!ok){ // keep any beads still waiting from the linked partner
-      const rest=jobs.slice(jobs.indexOf(j)+1).filter(x=>T[x.g].c!=='blank').flatMap(x=>T[x.g].thick?[T[x.g].c,T[x.g].c]:[T[x.g].c]);
+      const rest=jobs.slice(jobs.indexOf(j)+1).filter(x=>T[x.g].c!=='blank').flatMap(x=>{const q={c:T[x.g].c,k:secOf[x.g]};return T[x.g].thick?[q,{c:q.c,k:q.k}]:[q];});
       S.overflow.beads=S.overflow.beads.concat(rest); break; }
   }
   if(ok){ S.wake=Object.keys(T).filter(x=>!S.cleared.has(x)&&tappable(x)&&!before.has(x)); S.fx=S.fx&&S.fx.land?S.fx:null; render(); }
