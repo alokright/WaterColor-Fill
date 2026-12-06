@@ -7,7 +7,7 @@ const PAL={
 const REG=['coral','yellow','green','blue','violet','brown'];
 const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
-let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null;
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false;
 
 function openSlot(k){
   if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
@@ -142,20 +142,20 @@ function tangle(){
   const rank=t=>(S.hint&&isWanted(t))?2:(tappable(t)?1:0);
   const left=Object.keys(T).filter(t=>!S.cleared.has(t)).sort((a,b)=>rank(a)-rank(b));
   for(const t of left){
-    const c=shown(t),d=T[t].d,r=rank(t),wk=S.wake&&S.wake.includes(t)?'wake':'',thick=T[t].thick,w=thick?13:7,plain=(c==='blank'||c==='hidden');
+    const c=shown(t),d=T[t].d,r=rank(t),v=(r===0&&!dimHeld)?1:r,wk=S.wake&&S.wake.includes(t)?'wake':'',thick=T[t].thick,w=thick?13:7,plain=(c==='blank'||c==='hidden');
     if(c==='blank'){
       if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="22" stroke-linecap="round" opacity=".3"/>`;
-      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.5}"/>`;
-      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.rope}" stroke-width="3.4" stroke-dasharray="5 6" opacity="${r?1:.5}"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P.blank}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="${v?1:.5}"/>`;
+      o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.rope}" stroke-width="3.4" stroke-dasharray="5 6" opacity="${v?1:.5}"/>`;
     } else if(c==='hidden'){
       o+=`<path data-path="${t}" d="${d}" fill="none" stroke="${P.hidden}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>`;
       o+=`<path data-glowp="${t}" d="${d}" fill="none" stroke="${P.wrap}" stroke-width="2" stroke-dasharray="1 13" stroke-linecap="round" opacity=".9"/>`;
     } else if(!dark){
       if(r===2) o+=`<path class="breathe" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+13}" stroke-linecap="round" opacity=".3"/>`;
-      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${r===2?w+1.5:w}" stroke-linecap="round" stroke-linejoin="round" opacity="${r?1:.26}"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${r===2?w+1.5:w}" stroke-linecap="round" stroke-linejoin="round" opacity="${v?1:.26}"/>`;
     } else {
-      if(r) o+=`<path class="${r===2?'breathe':''}" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${(r===2?9:6)+(thick?5:0)}" stroke-linecap="round" opacity="${r===2?.6:.34}" filter="url(#glow)"/>`;
-      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${r===2?'#57B884':(r===1?'#4FA574':'#3F5C68')}" stroke-width="${thick?6:3}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(v) o+=`<path class="${r===2?'breathe':''}" data-glowp="${t}" d="${d}" fill="none" stroke="${P[c]}" stroke-width="${(r===2?9:6)+(thick?5:0)}" stroke-linecap="round" opacity="${r===2?.6:.34}" filter="url(#glow)"/>`;
+      o+=`<path class="${wk}" data-path="${t}" d="${d}" fill="none" stroke="${v===2?'#57B884':(v===1?'#4FA574':'#3F5C68')}" stroke-width="${thick?6:3}" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     const lk=T[t].link;
     if(lk&&!S.cleared.has(lk)){ const q=mids[t],i=linkIdx[t]||0,ink=dark?'#0E1630':'#2B2924',bg=dark?'#F2F4FF':'#FFFFFF';
@@ -164,7 +164,7 @@ function tangle(){
     const state=r===2?'wanted':(r===1?'free':'held');
     hits+=`<path class="hit" data-t="${t}" d="${d}" fill="none" stroke="transparent" stroke-width="26" stroke-linecap="round" pointer-events="stroke" tabindex="0" role="button" aria-label="${c==='hidden'?'hidden':NAMES[c]}${thick?' thick':''}${lk?' linked':''} track, ${state}"/>`;
     const e=ends[t];
-    for(let i=0;i<2;i++) beads+=`<g data-bead="${t}" data-t="${t}" transform="translate(${e[i].x} ${e[i].y})" style="cursor:pointer">${beadInner(c,thick?12:9,r>0)}${thick&&!plain?`<circle r="4.2" fill="none" stroke="#fff" stroke-width="1.8" opacity=".9"/>`:''}</g>`;
+    for(let i=0;i<2;i++) beads+=`<g data-bead="${t}" data-t="${t}" transform="translate(${e[i].x} ${e[i].y})" style="cursor:pointer">${beadInner(c,thick?12:9,v>0)}${thick&&!plain?`<circle r="4.2" fill="none" stroke="#fff" stroke-width="1.8" opacity=".9"/>`:''}</g>`;
   }
   let fl='';
   if(S.flash) for(const b of S.flash) if(!S.cleared.has(b)) for(const p of ends[b])
@@ -315,6 +315,9 @@ const drawer=document.getElementById('drawer');
 document.getElementById('menuBtn').addEventListener('click',()=>drawer.classList.add('on'));
 document.getElementById('closeDrawer').addEventListener('click',()=>drawer.classList.remove('on'));
 document.getElementById('level').addEventListener('change',()=>drawer.classList.remove('on'));
+const dimBox=document.getElementById('dimHeld');
+try{dimHeld=localStorage.getItem('stitch.dim')==='1';}catch(e){}
+dimBox.addEventListener('change',()=>{dimHeld=dimBox.checked;try{localStorage.setItem('stitch.dim',dimHeld?'1':'0');}catch(e){} if(S&&!S.busy) render();});
 document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='play')return;clearTimeout(hintTimer);S.hint=true;if(!S.busy){S.fx=null;S.wake=null;render();}});
 (function(){ // start level and theme from the address, else the last level played
   let n=null,q=null; try{q=new URLSearchParams(location.search);}catch(e){}
@@ -322,6 +325,8 @@ document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='
   if(n==null||isNaN(n)){try{n=parseInt(localStorage.getItem('stitch.level')||'1',10);}catch(e){n=1;}}
   const i=LEVELS.findIndex(l=>l.num===n); document.getElementById('level').value=String(i<0?0:i);
   if(q&&q.get('theme')==='lights'){theme='lights';document.getElementById('theme').value='lights';}
+  if(q&&q.get('dim')) dimHeld=q.get('dim')==='1';
+  dimBox.checked=dimHeld;
   if(q&&q.get('dev')==='1') drawer.classList.add('on');
 })();
 reset();
