@@ -131,6 +131,8 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
       <div class="dhead"><h2>Test menu</h2><button class="btn" id="closeDrawer" type="button" style="flex:0 0 auto">Back to game</button></div>
       <label class="field" for="level">Level<select id="level"></select></label>
       <label class="field" for="theme">Theme<select id="theme"><option value="paint">Paint fill</option><option value="lights">String lights</option></select></label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="soundOn" style="width:22px;height:22px"> Sound</label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="hapticOn" style="width:22px;height:22px"> Haptics (Android Chrome only)</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="dimHeld" style="width:22px;height:22px"> Dim held tracks (easier)</label>
       <div class="dev" id="dev"></div>
       <p class="how">Tap a bright track to clear it. Outlined slots show the colours needed now. Any other colour waits in a grey slot, and a full row of grey slots ends the level. The bulb shows a hint, which also appears after ten idle seconds.</p>
@@ -202,6 +204,36 @@ function isWanted(t){return tappable(t)&&(T[t].c==='blank'||wantsColour(T[t].c))
 function shown(t){return (T[t].mystery&&!isFree(t))?'hidden':T[t].c;}
 function fxc(kind,v){return S.fx&&S.fx[kind]===v;}
 
+// ---------- sound and haptics (synthesised, no asset files) ----------
+const FX=(function(){
+  let ctx=null,sound=true,haptic=true,combo=0;
+  try{sound=localStorage.getItem('stitch.sound')!=='0';haptic=localStorage.getItem('stitch.haptic')!=='0';}catch(e){}
+  function ac(){ if(!sound) return null;
+    try{ if(!ctx){const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; ctx=new C();} if(ctx.state==='suspended') ctx.resume(); return ctx; }catch(e){return null;} }
+  function tone(f,d,type,vol,when,slide){ const c=ac(); if(!c) return;
+    try{ const t=c.currentTime+(when||0),o=c.createOscillator(),g=c.createGain(); o.type=type||'sine'; o.frequency.setValueAtTime(f,t);
+      if(slide) o.frequency.exponentialRampToValueAtTime(slide,t+d);
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||.15,t+.008); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+d+.03); }catch(e){} }
+  function buzz(p){ if(!haptic) return; try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+  const semi=n=>Math.pow(2,n/12), STEPS=[0,2,4,7,9,12,14,16,19,21,24];
+  return {
+    get sound(){return sound;}, get haptic(){return haptic;},
+    setSound(v){sound=v;try{localStorage.setItem('stitch.sound',v?'1':'0');}catch(e){} if(v) this.ui();},
+    setHaptic(v){haptic=v;try{localStorage.setItem('stitch.haptic',v?'1':'0');}catch(e){} if(v) buzz(10);},
+    ui(){tone(620,.04,'sine',.07); buzz(5);},
+    tap(){tone(880,.05,'sine',.10); buzz(6);},
+    blocked(){combo=0; tone(160,.14,'square',.06,0,95); tone(110,.13,'triangle',.13,.02); buzz([10,35,10]);},
+    land(){combo=Math.min(combo+1,STEPS.length-1); tone(523.25*semi(STEPS[combo]),.13,'triangle',.16); buzz(8);},
+    spare(){combo=0; tone(196,.14,'sine',.18,0,150); buzz(12);},
+    hop(){tone(740,.06,'sine',.09); buzz(5);},
+    charge(){tone(659,.09,'triangle',.12); tone(880,.12,'triangle',.12,.07);},
+    fill(){tone(392,.26,'sine',.14,0,784); [0,4,7,12].forEach((n,i)=>tone(784*semi(n),.15,'sine',.06,.08+i*.05)); buzz(16);},
+    poof(){tone(320,.11,'sine',.07,0,640); buzz(5);},
+    win(){[0,4,7,12,16].forEach((n,i)=>tone(523.25*semi(n),.3,'triangle',.14,i*.09)); buzz([15,40,25]);},
+    lose(){tone(330,.22,'triangle',.14,0,220); tone(220,.32,'triangle',.14,.18,147); buzz([30,40,30]);}
+  };
+})();
 // ---------- beads ----------
 function beadInner(c,r,on){
   const P=PAL[theme];
@@ -370,13 +402,13 @@ async function settle(){
       if(o&&o.n>=o.need){ again=true; await wait(90);
         const c=o.c,sec=o.sec,loc=sectionCentre(c,sec),to=[MX+loc[0]*MS,MY+loc[1]*MS],ctr=[slotGeo().o[k].x,ROWY],from=[];
         for(let i=0;i<o.need;i++) from.push(pipPos(k,i));
-        S.fx={charge:k}; S.wake=null; render(); await wait(200);
+        S.fx={charge:k}; S.wake=null; render(); FX.charge(); await wait(200);
         o.n=0; S.fx=null; render();
         await Promise.all(from.map(f=>fly(c,f,ctr,150,0,{trail:false})));
         await drop(c,ctr,to,430,11+o.need*1.6);
         S.secDone[c]=(S.secDone[c]||0)+1;
         openSlot(k);
-        S.fx={filled:c,sec:sec,opened:k,impact:to,local:loc}; render();
+        S.fx={filled:c,sec:sec,opened:k,impact:to,local:loc}; render(); FX.fill();
         const rc=svg.querySelector('#revealC');
         if(rc) await anim(620,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(300);
         await wait(90);
@@ -385,7 +417,7 @@ async function settle(){
     for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o||o.n>=o.need) continue;
       const i=S.spare.indexOf(o.c);
       if(i>=0){ again=true; S.spare[i]=null; S.fx=null; S.wake=null; render();
-        await fly(o.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; render(); await wait(120); }
+        await fly(o.c,heldPos(i),pipPos(k,o.n),260,22); o.n++; S.fx={land:'o'+k}; FX.hop(); render(); await wait(120); }
     }
   }
 }
@@ -393,16 +425,16 @@ async function settle(){
 async function place(beads,from){
   while(beads.length){
     const c=beads[0],k=S.slots.findIndex(o=>o&&o.c===c&&o.n<o.need);
-    if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; }
+    if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; FX.land(); }
     else { const i=S.spare.indexOf(null);
-      if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; return false; }
-      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; }
+      if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; FX.lose(); return false; }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); }
     beads.shift(); render(); await settle();
   }
   return true;
 }
 function finish(){
-  if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;}
+  if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;FX.win();}
   S.busy=false; if(S.status!=='play') render(); else svg.setAttribute('data-busy','0');
   if(S.status==='play') armHint();
   if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
@@ -413,6 +445,7 @@ async function tap(t){
   clearTimeout(hintTimer); S.hint=false;
   const lk=T[t].link&&!S.cleared.has(T[t].link)?T[t].link:null;
   if(!tappable(t)){
+    FX.blocked();
     let bl=(BLOCK[t]||[]).filter(b=>!S.cleared.has(b)); if(lk) bl=bl.concat((BLOCK[lk]||[]).filter(b=>!S.cleared.has(b)));
     S.flash=bl; S.fx=null; S.wake=null; S.busy=true; render();
     const mine=svg.querySelectorAll(`[data-bead="${t}"]`),pe=svg.querySelector(`[data-path="${t}"]`),L=pe.getTotalLength();
@@ -421,6 +454,7 @@ async function tap(t){
     setTimeout(()=>{if(S.flash){S.flash=null; if(!S.busy&&S.status==='play') render();}},450);
     finish(); return;
   }
+  FX.tap();
   S.busy=true; S.flash=null; S.fx=null; S.wake=null; if(S.hint===false) render(); svg.setAttribute('data-busy','1');
   const group=lk?[t,lk]:[t],tg=svg.querySelector('#tangle'),parts=[];
   for(const g of group){ const pe=svg.querySelector(`[data-path="${g}"]`),gl=[...svg.querySelectorAll(`[data-glowp="${g}"]`)],bs=svg.querySelectorAll(`[data-bead="${g}"]`);
@@ -434,7 +468,7 @@ async function tap(t){
   for(const j of jobs) S.cleared.add(j.g);
   let ok=true;
   for(const j of jobs){ const c=T[j.g].c;
-    if(c==='blank'){ await poof('blank',j.from); continue; }
+    if(c==='blank'){ FX.poof(); await poof('blank',j.from); continue; }
     ok=await place(T[j.g].thick?[c,c]:[c],j.from);
     if(!ok){ // keep any beads still waiting from the linked partner
       const rest=jobs.slice(jobs.indexOf(j)+1).filter(x=>T[x.g].c!=='blank').flatMap(x=>T[x.g].thick?[T[x.g].c,T[x.g].c]:[T[x.g].c]);
@@ -457,6 +491,11 @@ const drawer=document.getElementById('drawer');
 document.getElementById('menuBtn').addEventListener('click',()=>drawer.classList.add('on'));
 document.getElementById('closeDrawer').addEventListener('click',()=>drawer.classList.remove('on'));
 document.getElementById('level').addEventListener('change',()=>drawer.classList.remove('on'));
+const sndBox=document.getElementById('soundOn'),hapBox=document.getElementById('hapticOn');
+sndBox.checked=FX.sound; hapBox.checked=FX.haptic;
+sndBox.addEventListener('change',()=>FX.setSound(sndBox.checked));
+hapBox.addEventListener('change',()=>FX.setHaptic(hapBox.checked));
+for(const id of ['menuBtn','closeDrawer','restart','again','nextLv','rescue','hintBtn']) document.getElementById(id).addEventListener('click',()=>FX.ui());
 const dimBox=document.getElementById('dimHeld');
 try{dimHeld=localStorage.getItem('stitch.dim')==='1';}catch(e){}
 dimBox.addEventListener('change',()=>{dimHeld=dimBox.checked;try{localStorage.setItem('stitch.dim',dimHeld?'1':'0');}catch(e){} if(S&&!S.busy) render();});
