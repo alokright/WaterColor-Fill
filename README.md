@@ -28,7 +28,6 @@ The stage is 9:20, the common Android portrait ratio (360 x 800 dp, 1080 x 2400 
 - `?level=12` opens level 12
 - `?theme=lights` switches to the String lights theme
 - `?dev=1` opens the test menu on load
-- `?tips=1` shows the intro popups every time (normally each shows once per browser)
 - `?dim=1` dims held tracks (off by default; also a switch in the test menu)
 
 Example: `https://<your-app>.vercel.app/?level=19&theme=lights`
