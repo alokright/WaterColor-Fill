@@ -124,6 +124,31 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
     </div>
 
 <style>
+/* first-time feature popup */
+.tip{position:absolute;inset:0;z-index:7;display:none;align-items:center;justify-content:center;padding:7cqw;background:var(--wash)}
+.tip.on{display:flex}
+.tipcard{width:100%;background:var(--hud-btn);color:var(--hud-ink);border:1px solid var(--hud-line);border-radius:7cqw;padding:6cqw 6cqw 5cqw;display:flex;flex-direction:column;align-items:center;gap:3cqw;text-align:center;box-shadow:0 4cqw 12cqw rgba(0,0,0,.28);animation:tipin .35s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes tipin{0%{transform:scale(.8) translateY(6cqw);opacity:0}}
+.tipnew{font-weight:800;font-size:3.2cqw;letter-spacing:.16em;padding:.8cqw 3cqw;border-radius:99px;background:#8B5BD6;color:#fff}
+.tiptitle{margin:0;font-weight:900;font-size:7cqw;line-height:1.1}
+.tipart{width:100%;border-radius:4cqw;background:var(--hud-track);padding:2cqw}
+.tipart svg{position:static;width:100%;height:auto;display:block}
+.tiptext{margin:0;font-size:4.4cqw;line-height:1.35}
+.tipcard .rbtn{flex:0 0 auto;width:100%;margin-top:1cqw}
+.tipcount{font-size:3.2cqw;opacity:.55}
+</style>
+    <div class="tip" id="tip" role="dialog" aria-modal="true" aria-labelledby="tipTitle">
+      <div class="tipcard">
+        <span class="tipnew" id="tipTag">NEW</span>
+        <h2 class="tiptitle" id="tipTitle"></h2>
+        <div class="tipart" id="tipArt"></div>
+        <p class="tiptext" id="tipText"></p>
+        <button id="tipOk" type="button" class="rbtn">Got it</button>
+        <span class="tipcount" id="tipCount"></span>
+      </div>
+    </div>
+
+<style>
 .drawer{position:absolute;inset:0;z-index:6;background:var(--card);color:var(--ink);display:none;flex-direction:column;gap:12px;padding:14px;overflow:auto}
 .drawer.on{display:flex}
 .dhead{display:flex;align-items:center;justify-content:space-between}
@@ -151,9 +176,10 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="soundOn" style="width:22px;height:22px"> Sound</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="hapticOn" style="width:22px;height:22px"> Haptics (Android Chrome only)</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="dimHeld" style="width:22px;height:22px"> Dim held tracks (easier)</label>
+      <button class="btn" id="tipsReset" type="button" style="flex:0 0 auto">Show the intro popups again</button>
       <div class="dev" id="dev"></div>
       <p class="how">Tap a track to clear it. Outlined slots show the colours needed now, and any track of that colour fills them. Every track you clear is restored in the picture below, and a part floods with colour once all its tracks are back. Any other colour waits in a grey slot, and a full row of grey slots ends the level. The bulb shows a hint, which also appears after ten idle seconds.</p>
-      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code>, <code>&amp;dim=1</code> or <code>&amp;dev=1</code> to the address.</p>
+      <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code>, <code>&amp;dim=1</code>, <code>&amp;tips=1</code> or <code>&amp;dev=1</code> to the address.</p>
     </div>
   </div>
 </main>

@@ -32,7 +32,7 @@ function reset(){
   p.remove();
   S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},inked:new Set(),spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
   for(let k=0;k<LV.open;k++) openSlot(k);
-  pending=null; devHeader(); hud(); render(); armHint();
+  pending=null; devHeader(); hud(); render(); clearTimeout(hintTimer); TIPS.forLevel(LV,armHint);
   try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
 }
 function devHeader(){
@@ -95,6 +95,56 @@ const FX=(function(){
     poof(){tone(320,.11,'sine',.07,0,640); buzz(5);},
     win(){[0,4,7,12,16].forEach((n,i)=>tone(523.25*semi(n),.3,'triangle',.14,i*.09)); buzz([15,40,25]);},
     lose(){tone(330,.22,'triangle',.14,0,220); tone(220,.32,'triangle',.14,.18,147); buzz([30,40,30]);}
+  };
+})();
+// ---------- first-time feature popups ----------
+const TIPS=(function(){
+  const C={coral:'#E8604C',yellow:'#F2B632',blue:'#3D8BE0',violet:'#8B5BD6',green:'#3FA66B',grey:'#A9A294',rope:'#EFEBDF',dark:'#4F4C46',wrap:'#C9C4B6',ink:'#2B2924'};
+  const bead=(x,y,c,r)=>`<circle cx="${x}" cy="${y}" r="${r||9}" fill="${c}"/><circle cx="${x-3}" cy="${y-3}" r="${(r||9)*.28}" fill="#fff" opacity=".7"/>`;
+  const line=(d,c,w)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w||7}" stroke-linecap="round"/>`;
+  const slot=(x,c,n,f)=>{let o=`<rect x="${x}" y="52" width="${n*24+16}" height="40" rx="13" fill="#fff" stroke="${c}" stroke-width="4"/>`;for(let i=0;i<n;i++)o+=i<(f||0)?bead(x+20+i*24,72,c,8.5):`<circle cx="${x+20+i*24}" cy="72" r="8" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 4"/>`;return o;};
+  const spare=(x,c)=>`<rect x="${x}" y="52" width="36" height="40" rx="12" fill="#F1EEE6" stroke="#C4C0B5" stroke-width="2"/>`+(c?bead(x+18,72,c,8.5):'');
+  const arrow=(x0,y0,x1,y1)=>`<path d="M${x0} ${y0} L${x1} ${y1}" stroke="${C.ink}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 6" fill="none"/><path d="M${x1} ${y1} l-7 -3 m7 3 l-3 -7" stroke="${C.ink}" stroke-width="2.5" stroke-linecap="round" fill="none"/>`;
+  const svg=x=>`<svg viewBox="0 0 240 110" role="img" aria-hidden="true">${x}</svg>`;
+  const badge=(x,y)=>`<circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="${C.ink}" stroke-width="2.2"/><path d="M${x} ${y-5} L${x+5} ${y+4} L${x-5} ${y+4} Z" fill="${C.ink}"/>`;
+  const D={
+    tap:{t:'Tap a track',x:'Tap a track and its two beads roll together. They fly to the slot of the same colour.',a:svg(line('M30 30 Q80 5 130 30',C.coral)+bead(30,30,C.coral)+bead(130,30,C.coral)+arrow(120,42,150,58)+slot(140,C.coral,2,1))},
+    held:{t:'Held tracks',x:'A bead sitting on another track holds it in place. Clear the track that owns the bead first.',a:svg(line('M30 70 L210 70',C.yellow)+bead(30,70,C.yellow)+bead(210,70,C.yellow)+line('M120 70 L120 20',C.blue)+bead(120,70,C.blue)+bead(120,20,C.blue)+`<circle cx="120" cy="70" r="15" fill="none" stroke="${C.ink}" stroke-width="2.5" stroke-dasharray="3 5"/>`)},
+    spare:{t:'Spare slots',x:'A colour that is not needed yet waits in a grey slot. If every grey slot is full, the level ends.',a:svg(slot(14,C.coral,2,0)+spare(104,C.blue)+spare(146,C.violet)+spare(188,null)+`<rect x="185" y="49" width="42" height="46" rx="14" fill="none" stroke="#E8483A" stroke-width="3"/>`+line('M40 24 Q70 6 100 24',C.blue)+bead(40,24,C.blue)+bead(100,24,C.blue)+arrow(98,34,116,50))},
+    rope:{t:'Rope',x:'Grey rope has no colour. Tap it to remove it. It does not use a slot.',a:svg(line('M30 60 Q80 15 130 60 Q170 95 210 55',C.grey,9)+`<path d="M30 60 Q80 15 130 60 Q170 95 210 55" fill="none" stroke="${C.rope}" stroke-width="3.4" stroke-dasharray="5 6"/>`+`<circle cx="30" cy="60" r="10" fill="${C.grey}"/><circle cx="30" cy="60" r="5.5" fill="none" stroke="${C.rope}" stroke-width="2.2"/><circle cx="210" cy="55" r="10" fill="${C.grey}"/><circle cx="210" cy="55" r="5.5" fill="none" stroke="${C.rope}" stroke-width="2.2"/>`)},
+    thick:{t:'Thick tracks',x:'A thick track with ringed beads carries two beads. It fills two places at once.',a:svg(line('M26 30 Q70 5 114 30',C.yellow,13)+bead(26,30,C.yellow,12)+bead(114,30,C.yellow,12)+`<circle cx="26" cy="30" r="4.2" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="114" cy="30" r="4.2" fill="none" stroke="#fff" stroke-width="1.8"/>`+arrow(112,46,140,58)+slot(136,C.yellow,2,2))},
+    bigslots:{t:'Bigger and smaller slots',x:'Slots can ask for one, two or three beads. Count the dots before you fill one.',a:svg(slot(10,C.violet,1,0)+slot(60,C.blue,2,0)+slot(134,C.coral,3,1)+`<text x="120" y="32" text-anchor="middle" font-size="22" font-weight="800" fill="${C.ink}" font-family="system-ui,sans-serif">1 \u00b7 2 \u00b7 3</text>`)},
+    oneslot:{t:'One slot only',x:'This level asks for one colour at a time. Everything else has to wait in the grey slots.',a:svg(slot(22,C.green,2,0)+spare(104,null)+spare(146,null)+spare(188,null))},
+    fewspare:{t:'Fewer spare slots',x:'This level has only two grey slots. Plan which colours you can afford to hold.',a:svg(slot(14,C.coral,2,0)+slot(84,C.blue,2,0)+spare(160,null)+spare(202,null))},
+    wrapped:{t:'Wrapped tracks',x:'A wrapped track hides its colour while something holds it. Free it to see what it is.',a:svg(line('M20 40 Q55 12 90 40',C.dark,8)+`<path d="M20 40 Q55 12 90 40" fill="none" stroke="${C.wrap}" stroke-width="2" stroke-dasharray="1 13" stroke-linecap="round"/>`+[20,90].map(x=>`<circle cx="${x}" cy="40" r="10" fill="${C.dark}"/><path d="M${x-10} 40 H${x+10} M${x} 30 V50" stroke="${C.wrap}" stroke-width="2.4"/>`).join('')+arrow(104,40,134,40)+line('M150 40 Q185 12 220 40',C.violet)+bead(150,40,C.violet)+bead(220,40,C.violet))},
+    linked:{t:'Linked tracks',x:'Tracks with the same badge are linked. Tap one and both clear, so both must be free.',a:svg(line('M20 34 Q60 8 100 34',C.coral)+bead(20,34,C.coral)+bead(100,34,C.coral)+badge(60,21)+line('M140 80 Q180 54 220 80',C.blue)+bead(140,80,C.blue)+bead(220,80,C.blue)+badge(180,67))}
+  };
+  let seen=[]; try{seen=JSON.parse(localStorage.getItem('stitch.tips')||'[]');}catch(e){}
+  let always=false,queue=[],open=false,done=null;
+  const el=id=>document.getElementById(id);
+  function show(){
+    const k=queue[0],d=D[k]; el('tipTitle').textContent=d.t; el('tipText').textContent=d.x; el('tipArt').innerHTML=d.a;
+    el('tipTag').textContent=(k==='tap'||k==='held'||k==='spare')?'HOW TO PLAY':'NEW';
+    el('tipCount').textContent=queue.length>1?('1 of '+queue.length):''; el('tip').classList.add('on'); open=true; try{el('tipOk').focus();}catch(e){}
+  }
+  function next(){
+    const k=queue.shift(); if(!seen.includes(k)){seen.push(k);try{localStorage.setItem('stitch.tips',JSON.stringify(seen));}catch(e){}}
+    if(queue.length) show(); else { el('tip').classList.remove('on'); open=false; if(done) done(); }
+  }
+  return {
+    get open(){return open;},
+    setAlways(v){always=v;},
+    reset(){seen=[];try{localStorage.removeItem('stitch.tips');}catch(e){}},
+    init(){el('tipOk').addEventListener('click',()=>{FX.ui();next();});},
+    forLevel(lv,cb){
+      const f=[],T=lv.T; let rope=0,thick=0,wrap=0,link=0; for(const t in T){const v=T[t]; if(v.c==='blank')rope=1; if(v.thick)thick=1; if(v.mystery)wrap=1; if(v.link)link=1;}
+      if(lv.num===1)f.push('tap'); if(lv.num===2)f.push('held'); if(lv.num===3)f.push('spare');
+      if(rope)f.push('rope'); if(thick)f.push('thick');
+      if(Object.values(lv.sections).flat().some(sc=>sc.need!==2&&!sc.tracks.some(t=>T[t].thick)))f.push('bigslots');
+      if(lv.open===1)f.push('oneslot'); if(lv.spare<3)f.push('fewspare'); if(wrap)f.push('wrapped'); if(link)f.push('linked');
+      queue=f.filter(k=>always||!seen.includes(k)); done=cb; el('tip').classList.remove('on'); open=false;
+      if(queue.length) show(); else if(cb) cb();
+    }
   };
 })();
 // ---------- beads ----------
@@ -314,7 +364,7 @@ function finish(){
   if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
 }
 async function tap(t){
-  if(S.status!=='play'||S.cleared.has(t)) return;
+  if(TIPS.open||S.status!=='play'||S.cleared.has(t)) return;
   if(S.busy){pending=t;return;}
   clearTimeout(hintTimer); S.hint=false;
   const lk=T[t].link&&!S.cleared.has(T[t].link)?T[t].link:null;
@@ -370,6 +420,8 @@ sndBox.checked=FX.sound; hapBox.checked=FX.haptic;
 sndBox.addEventListener('change',()=>FX.setSound(sndBox.checked));
 hapBox.addEventListener('change',()=>FX.setHaptic(hapBox.checked));
 for(const id of ['menuBtn','closeDrawer','restart','again','nextLv','rescue','hintBtn']) document.getElementById(id).addEventListener('click',()=>FX.ui());
+TIPS.init();
+document.getElementById('tipsReset').addEventListener('click',()=>{TIPS.reset();drawer.classList.remove('on');reset();});
 const dimBox=document.getElementById('dimHeld');
 try{dimHeld=localStorage.getItem('stitch.dim')==='1';}catch(e){}
 dimBox.addEventListener('change',()=>{dimHeld=dimBox.checked;try{localStorage.setItem('stitch.dim',dimHeld?'1':'0');}catch(e){} if(S&&!S.busy) render();});
@@ -380,6 +432,7 @@ document.getElementById('hintBtn').addEventListener('click',()=>{if(S.status!=='
   if(n==null||isNaN(n)){try{n=parseInt(localStorage.getItem('stitch.level')||'1',10);}catch(e){n=1;}}
   const i=LEVELS.findIndex(l=>l.num===n); document.getElementById('level').value=String(i<0?0:i);
   if(q&&q.get('theme')==='lights'){theme='lights';document.getElementById('theme').value='lights';}
+  if(q&&q.get('tips')==='1') TIPS.setAlways(true);
   if(q&&q.get('dim')) dimHeld=q.get('dim')==='1';
   dimBox.checked=dimHeld;
   if(q&&q.get('dev')==='1') drawer.classList.add('on');
