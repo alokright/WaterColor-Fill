@@ -20,8 +20,8 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 .phone{position:relative;width:min(360px,100vw,calc(100dvh * 9 / 20));aspect-ratio:9/20;container-type:inline-size;overflow:hidden;background:#FBFAF6;border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
 @media (max-width:520px){.phone{width:min(100vw,calc(100dvh * 9 / 20));border-radius:0;box-shadow:none}}
 .phone svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-.phone[data-theme="paint"]{--hud-ink:#2b2924;--hud-btn:#ffffff;--hud-line:#e2ded3;--hud-fill:#F2B632;--hud-track:#e7e3d8}
-.phone[data-theme="lights"]{--hud-ink:#eef1ff;--hud-btn:#1a2346;--hud-line:#2c3866;--hud-fill:#FFC53D;--hud-track:#1c2648;background:#0E1630}
+.phone[data-theme="paint"]{--wash:rgba(251,250,246,.82);--hud-ink:#2b2924;--hud-btn:#ffffff;--hud-line:#e2ded3;--hud-fill:#F2B632;--hud-track:#e7e3d8}
+.phone[data-theme="lights"]{--wash:rgba(14,22,48,.82);--hud-ink:#eef1ff;--hud-btn:#1a2346;--hud-line:#2c3866;--hud-fill:#FFC53D;--hud-track:#1c2648;background:#0E1630}
 .hud{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:2cqw;padding:3cqw 3.5cqw 0;color:var(--hud-ink);pointer-events:none}
 .hud>*{pointer-events:auto}
 .hgroup{display:flex;gap:2cqw}
@@ -84,25 +84,42 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
     <div class="prog" role="progressbar" aria-label="Picture progress" aria-valuemin="0" aria-valuemax="100" id="prog"><i id="progFill"></i></div>
 
 <style>
-.over{position:absolute;inset:0;z-index:3;display:none;align-items:flex-end;justify-content:center;padding:5cqw;background:linear-gradient(to top,rgba(10,12,20,.72),rgba(10,12,20,0) 55%)}
+/* result screen: no card, the finished picture stays the hero */
+.over{position:absolute;inset:0;z-index:3;display:none;flex-direction:column;align-items:center;padding:24cqw 6cqw 7cqw;pointer-events:none;color:var(--hud-ink);text-align:center}
 .over.on{display:flex}
-.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-.panel h2{margin:0;font-size:20px}
-.panel p{margin:0;font-size:14px;color:var(--mute)}
-.panel .row{display:flex;gap:10px;flex-wrap:wrap}
-.btn{font:inherit;font-weight:700;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer;flex:1 1 120px}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-@media (prefers-color-scheme:dark){.btn.primary{color:#0b1220}}
+.over[data-state="lost"]{background:var(--wash)}
+.rkicker{font-weight:800;font-size:3.8cqw;letter-spacing:.16em;opacity:.55;animation:dropin .45s cubic-bezier(.2,1.4,.4,1) both;animation-delay:.2s}
+.rtitle{margin:0;font-weight:900;font-size:11.5cqw;line-height:1.05;letter-spacing:-.01em;animation:dropin .5s cubic-bezier(.2,1.5,.4,1) both;animation-delay:.3s}
+.stars{display:flex;gap:1.5cqw;margin-top:2.5cqw;justify-content:center}
+.stars svg{position:static;width:11cqw;height:11cqw;animation:starpop .5s cubic-bezier(.3,1.9,.5,1) both}
+.stars svg:nth-child(1){animation-delay:.6s}.stars svg:nth-child(2){animation-delay:.78s}.stars svg:nth-child(3){animation-delay:.96s}
+.rtext{font-size:3.8cqw;opacity:.7;margin:1.8cqw 0 0;animation:dropin .4s ease-out both;animation-delay:1.05s}
+.rspace{flex:1}
+.rrow{display:flex;gap:3cqw;width:100%;align-items:center;pointer-events:auto;animation:risein .5s cubic-bezier(.2,1.3,.4,1) both;animation-delay:1.15s}
+.over[data-state="lost"] .rrow{animation-delay:.35s}
+.rbtn{font:inherit;font-weight:800;font-size:5.2cqw;min-height:15cqw;border-radius:5cqw;border:0;cursor:pointer;flex:1;color:#fff;background:#34B863;box-shadow:0 1.3cqw 0 #23894A;padding:0 3cqw}
+.rbtn:active{transform:translateY(.7cqw);box-shadow:0 .6cqw 0 #23894A}
+.rbtn.alt{background:#F2B632;box-shadow:0 1.3cqw 0 #C48E1D;color:#3a2a00}
+.rbtn.alt:active{box-shadow:0 .6cqw 0 #C48E1D}
+.rbtn.icon{flex:0 0 15cqw;padding:0;background:var(--hud-btn);color:var(--hud-ink);box-shadow:0 1.3cqw 0 var(--hud-line);display:grid;place-items:center}
+.rbtn.icon:active{box-shadow:0 .6cqw 0 var(--hud-line)}
+.rbtn.icon svg{position:static;width:46%;height:46%}
+@keyframes dropin{0%{transform:translateY(-6cqw) scale(.85);opacity:0}}
+@keyframes starpop{0%{transform:scale(0) rotate(-25deg);opacity:0}}
+@keyframes risein{0%{transform:translateY(10cqw);opacity:0}}
 </style>
-    <div class="over" id="over">
-      <div class="panel">
-        <h2 id="overTitle"></h2>
-        <p id="overText"></p>
-        <div class="row">
-          <button id="rescue" type="button" class="btn">One more slot</button>
-          <button id="again" type="button" class="btn">Play again</button>
-          <button id="nextLv" type="button" class="btn primary">Next level</button>
-        </div>
+    <div class="over" id="over" data-state="play">
+      <span class="rkicker" id="overKicker"></span>
+      <h2 class="rtitle" id="overTitle"></h2>
+      <div class="stars" id="stars"></div>
+      <p class="rtext" id="overText"></p>
+      <div class="rspace"></div>
+      <div class="rrow">
+        <button id="again" type="button" class="rbtn icon" aria-label="Try again">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+        </button>
+        <button id="rescue" type="button" class="rbtn alt">+1 slot</button>
+        <button id="nextLv" type="button" class="rbtn">Next level</button>
       </div>
     </div>
 
@@ -151,7 +168,7 @@ const PAL={
 const REG=['coral','yellow','green','blue','violet','brown'];
 const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
-let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false;
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, WIN={s:1,tx:0,ty:190};
 
 function openSlot(k){
   if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
@@ -160,13 +177,16 @@ function openSlot(k){
 function reset(){
   LV=LEVELS[+document.getElementById('level').value||0]; T=LV.T; BLOCK=LV.BLOCK; ends={}; mids={};
   const p=document.createElementNS(NS,'path'); svg.appendChild(p);
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const t in T){p.setAttribute('d',T[t].d);const L=p.getTotalLength(),a=p.getPointAtLength(0),b=p.getPointAtLength(L),m=p.getPointAtLength(L/2);
-    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};}
+    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};
+    try{const bb=p.getBBox(); x0=Math.min(x0,bb.x);y0=Math.min(y0,bb.y);x1=Math.max(x1,bb.x+bb.width);y1=Math.max(y1,bb.y+bb.height);}catch(e){}}
+  if(x1>x0){const bw=x1-x0+24,bh=y1-y0+24,sc=Math.min(300/bw,340/bh,1.3); WIN={s:sc,tx:195-(x0+x1)/2*sc,ty:468-(y0+y1)/2*sc};}
   fillList=[]; linkIdx={}; let li=0; for(const t in T){const k=T[t].link; if(k&&linkIdx[t]===undefined){linkIdx[t]=linkIdx[k]=li++;}}
   for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
   fillList.sort((x,y)=>y.a-x.a);
   p.remove();
-  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false};
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
   for(let k=0;k<LV.open;k++) openSlot(k);
   pending=null; devHeader(); hud(); render(); armHint();
   try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
@@ -278,7 +298,7 @@ function row(){
 }
 // ---------- picture ----------
 function picture(big){
-  const P=PAL[theme],dark=theme==='lights',tx=big?0:MX,ty=big?190:MY,s=big?1:MS;
+  const P=PAL[theme],dark=theme==='lights',tx=big?WIN.tx:MX,ty=big?WIN.ty:MY,s=big?WIN.s:MS;
   let o=`<g transform="translate(${tx} ${ty}) scale(${s})">`,top='';
   const fc=S.fx&&S.fx.filled,fk=S.fx&&S.fx.sec,R=x=>`<g clip-path="url(#reveal)">${x}</g>`,grey=dark?'#2C3A63':'#C9C6BD';
   if(fc){const ip=S.fx.local;o+=`<clipPath id="reveal"><circle id="revealC" cx="${ip[0]}" cy="${ip[1]}" r="0"/></clipPath>`;}
@@ -348,24 +368,31 @@ function tangle(){
 function stars(){let o='',s=5;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};
   for(let i=0;i<46;i++) o+=`<circle cx="${8+r()*374}" cy="${8+r()*850}" r="${.7+r()*.6}" fill="#fff" opacity="${.25+r()*.35}"/>`;return o;}
 function confetti(){let o='',s=11;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;},P=PAL[theme];
-  for(let i=0;i<34;i++){const x=14+r()*362,y=80+r()*640; if(x>60&&x<330&&y>200&&y<710) continue;
+  for(let i=0;i<34;i++){const x=14+r()*362,y=90+r()*660; if(x>50&&x<340&&y>270&&y<660) continue;
     o+=`<circle class="grow" style="animation-delay:${(r()*.35).toFixed(2)}s" cx="${x}" cy="${y}" r="${3+r()*3}" fill="${P[REG[i%6]]}" ${theme==='lights'?'filter="url(#glow)"':''}/>`;}
   return o;}
 function render(){
   const dark=theme==='lights';
   let o='<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
   o+=`<rect width="390" height="${VH}" fill="${dark?'#0E1630':'#FBFAF6'}"/>`+(dark?stars():'');
-  if(S.status==='won') o+=`<g class="grow">${picture(true)}</g>`+confetti();
+  if(S.status==='won') o+=`<g id="winpic">${picture(true)}</g>`+confetti();
   else o+=tangle()+row()+`<g class="${S.fx&&S.fx.filled?'bump':''}">${picture(false)}</g>`+impactFx();
   svg.innerHTML=o;
   svg.setAttribute('data-open',S.slots.filter(x=>x&&x.n<x.need).map(x=>x.c).join(','));
   svg.setAttribute('data-busy',S.busy?'1':'0'); progress();
-  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare;
-  ov.classList.toggle('on',S.status!=='play');
-  ov.style.background=S.status==='won'?'none':'';
-  if(S.status==='won'){document.getElementById('overTitle').textContent='Level '+LV.num+' complete';document.getElementById('overText').textContent=extra?'Finished with one extra spare slot.':`Finished with ${LV.spare} spare slots.`;document.getElementById('rescue').style.display='none';}
-  if(S.status==='lost'){document.getElementById('overTitle').textContent='Out of space';document.getElementById('overText').textContent='That colour was not needed yet and every spare slot was full. In the real game, one more slot is the rescue.';document.getElementById('rescue').style.display=extra?'none':'';}
-  document.getElementById('nextLv').style.display=(S.status==='won'&&(+document.getElementById('level').value)<LEVELS.length-1)?'':'none';
+  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare,last=(+document.getElementById('level').value)>=LEVELS.length-1;
+  ov.classList.toggle('on',S.status!=='play'); ov.setAttribute('data-state',S.status);
+  if(S.status!=='play'){
+    const used=S.maxSpare,n=S.status==='lost'?0:(extra?1:(used===0?3:(used<=2?2:1)));
+    const star=f=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2 6.2 20.4l1.3-6.5L2.7 9.4l6.5-.8z" fill="${f?'#F2B632':'none'}" stroke="${f?'#C48E1D':'currentColor'}" stroke-width="1.6" stroke-linejoin="round" opacity="${f?1:.35}"/></svg>`;
+    document.getElementById('overKicker').textContent='LEVEL '+LV.num;
+    document.getElementById('overTitle').textContent=S.status==='won'?'Complete!':'Out of space';
+    const st=document.getElementById('stars'); st.innerHTML=S.status==='won'?star(n>=1)+star(n>=2)+star(n>=3):''; st.setAttribute('aria-label',S.status==='won'?n+' of 3 stars':'');
+    document.getElementById('overText').textContent=S.status==='won'?(extra?'Finished with an extra slot':(used===0?'Clean finish: no spare slots used':('Spare slots used: '+used+' of '+LV.spare))):'Every spare slot is full';
+    document.getElementById('rescue').style.display=(S.status==='lost'&&!extra)?'':'none';
+    document.getElementById('again').style.display=S.status==='lost'?'':'none';
+  }
+  document.getElementById('nextLv').style.display=(S.status==='won'&&!last)?'':'none';
 }
 // ---------- motion ----------
 const reduce=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
@@ -428,7 +455,7 @@ async function place(beads,from){
     if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; FX.land(); }
     else { const i=S.spare.indexOf(null);
       if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; FX.lose(); return false; }
-      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); S.maxSpare=Math.max(S.maxSpare,S.spare.filter(Boolean).length); }
     beads.shift(); render(); await settle();
   }
   return true;
@@ -436,6 +463,8 @@ async function place(beads,from){
 function finish(){
   if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;FX.win();}
   S.busy=false; if(S.status!=='play') render(); else svg.setAttribute('data-busy','0');
+  if(S.status==='won'){ const g=svg.querySelector('#winpic > g');
+    if(g) anim(700,k=>{const e=1+2.2*Math.pow(k-1,3)+1.2*Math.pow(k-1,2),sc=MS+(WIN.s-MS)*e,tx=MX+(WIN.tx-MX)*e,ty=MY+(WIN.ty-MY)*e; g.setAttribute('transform',`translate(${tx} ${ty}) scale(${sc})`);},k=>k); }
   if(S.status==='play') armHint();
   if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
 }

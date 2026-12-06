@@ -7,7 +7,7 @@ const PAL={
 const REG=['coral','yellow','green','blue','violet','brown'];
 const TY=50, ROWY=592, MS=0.42, MX=195-195*MS, MY=624, VH=867;
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
-let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false;
+let S, LV, T, BLOCK, theme='paint', ends={}, mids={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, WIN={s:1,tx:0,ty:190};
 
 function openSlot(k){
   if(S.queue.length){const c=S.queue.shift(),i=S.ptr[c]=(S.ptr[c]||0); S.ptr[c]++; S.slots[k]={c,need:LV.sections[c][i].need,n:0,sec:i};}
@@ -16,13 +16,16 @@ function openSlot(k){
 function reset(){
   LV=LEVELS[+document.getElementById('level').value||0]; T=LV.T; BLOCK=LV.BLOCK; ends={}; mids={};
   const p=document.createElementNS(NS,'path'); svg.appendChild(p);
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const t in T){p.setAttribute('d',T[t].d);const L=p.getTotalLength(),a=p.getPointAtLength(0),b=p.getPointAtLength(L),m=p.getPointAtLength(L/2);
-    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};}
+    ends[t]=[{x:a.x,y:a.y},{x:b.x,y:b.y}]; mids[t]={x:m.x,y:m.y};
+    try{const bb=p.getBBox(); x0=Math.min(x0,bb.x);y0=Math.min(y0,bb.y);x1=Math.max(x1,bb.x+bb.width);y1=Math.max(y1,bb.y+bb.height);}catch(e){}}
+  if(x1>x0){const bw=x1-x0+24,bh=y1-y0+24,sc=Math.min(300/bw,340/bh,1.3); WIN={s:sc,tx:195-(x0+x1)/2*sc,ty:468-(y0+y1)/2*sc};}
   fillList=[]; linkIdx={}; let li=0; for(const t in T){const k=T[t].link; if(k&&linkIdx[t]===undefined){linkIdx[t]=linkIdx[k]=li++;}}
   for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
   fillList.sort((x,y)=>y.a-x.a);
   p.remove();
-  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false};
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
   for(let k=0;k<LV.open;k++) openSlot(k);
   pending=null; devHeader(); hud(); render(); armHint();
   try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
@@ -134,7 +137,7 @@ function row(){
 }
 // ---------- picture ----------
 function picture(big){
-  const P=PAL[theme],dark=theme==='lights',tx=big?0:MX,ty=big?190:MY,s=big?1:MS;
+  const P=PAL[theme],dark=theme==='lights',tx=big?WIN.tx:MX,ty=big?WIN.ty:MY,s=big?WIN.s:MS;
   let o=`<g transform="translate(${tx} ${ty}) scale(${s})">`,top='';
   const fc=S.fx&&S.fx.filled,fk=S.fx&&S.fx.sec,R=x=>`<g clip-path="url(#reveal)">${x}</g>`,grey=dark?'#2C3A63':'#C9C6BD';
   if(fc){const ip=S.fx.local;o+=`<clipPath id="reveal"><circle id="revealC" cx="${ip[0]}" cy="${ip[1]}" r="0"/></clipPath>`;}
@@ -204,24 +207,31 @@ function tangle(){
 function stars(){let o='',s=5;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;};
   for(let i=0;i<46;i++) o+=`<circle cx="${8+r()*374}" cy="${8+r()*850}" r="${.7+r()*.6}" fill="#fff" opacity="${.25+r()*.35}"/>`;return o;}
 function confetti(){let o='',s=11;const r=()=>{s=(s*16807)%2147483647;return s/2147483647;},P=PAL[theme];
-  for(let i=0;i<34;i++){const x=14+r()*362,y=80+r()*640; if(x>60&&x<330&&y>200&&y<710) continue;
+  for(let i=0;i<34;i++){const x=14+r()*362,y=90+r()*660; if(x>50&&x<340&&y>270&&y<660) continue;
     o+=`<circle class="grow" style="animation-delay:${(r()*.35).toFixed(2)}s" cx="${x}" cy="${y}" r="${3+r()*3}" fill="${P[REG[i%6]]}" ${theme==='lights'?'filter="url(#glow)"':''}/>`;}
   return o;}
 function render(){
   const dark=theme==='lights';
   let o='<defs><filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
   o+=`<rect width="390" height="${VH}" fill="${dark?'#0E1630':'#FBFAF6'}"/>`+(dark?stars():'');
-  if(S.status==='won') o+=`<g class="grow">${picture(true)}</g>`+confetti();
+  if(S.status==='won') o+=`<g id="winpic">${picture(true)}</g>`+confetti();
   else o+=tangle()+row()+`<g class="${S.fx&&S.fx.filled?'bump':''}">${picture(false)}</g>`+impactFx();
   svg.innerHTML=o;
   svg.setAttribute('data-open',S.slots.filter(x=>x&&x.n<x.need).map(x=>x.c).join(','));
   svg.setAttribute('data-busy',S.busy?'1':'0'); progress();
-  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare;
-  ov.classList.toggle('on',S.status!=='play');
-  ov.style.background=S.status==='won'?'none':'';
-  if(S.status==='won'){document.getElementById('overTitle').textContent='Level '+LV.num+' complete';document.getElementById('overText').textContent=extra?'Finished with one extra spare slot.':`Finished with ${LV.spare} spare slots.`;document.getElementById('rescue').style.display='none';}
-  if(S.status==='lost'){document.getElementById('overTitle').textContent='Out of space';document.getElementById('overText').textContent='That colour was not needed yet and every spare slot was full. In the real game, one more slot is the rescue.';document.getElementById('rescue').style.display=extra?'none':'';}
-  document.getElementById('nextLv').style.display=(S.status==='won'&&(+document.getElementById('level').value)<LEVELS.length-1)?'':'none';
+  const ov=document.getElementById('over'),extra=S.spare.length>LV.spare,last=(+document.getElementById('level').value)>=LEVELS.length-1;
+  ov.classList.toggle('on',S.status!=='play'); ov.setAttribute('data-state',S.status);
+  if(S.status!=='play'){
+    const used=S.maxSpare,n=S.status==='lost'?0:(extra?1:(used===0?3:(used<=2?2:1)));
+    const star=f=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2 6.2 20.4l1.3-6.5L2.7 9.4l6.5-.8z" fill="${f?'#F2B632':'none'}" stroke="${f?'#C48E1D':'currentColor'}" stroke-width="1.6" stroke-linejoin="round" opacity="${f?1:.35}"/></svg>`;
+    document.getElementById('overKicker').textContent='LEVEL '+LV.num;
+    document.getElementById('overTitle').textContent=S.status==='won'?'Complete!':'Out of space';
+    const st=document.getElementById('stars'); st.innerHTML=S.status==='won'?star(n>=1)+star(n>=2)+star(n>=3):''; st.setAttribute('aria-label',S.status==='won'?n+' of 3 stars':'');
+    document.getElementById('overText').textContent=S.status==='won'?(extra?'Finished with an extra slot':(used===0?'Clean finish: no spare slots used':('Spare slots used: '+used+' of '+LV.spare))):'Every spare slot is full';
+    document.getElementById('rescue').style.display=(S.status==='lost'&&!extra)?'':'none';
+    document.getElementById('again').style.display=S.status==='lost'?'':'none';
+  }
+  document.getElementById('nextLv').style.display=(S.status==='won'&&!last)?'':'none';
 }
 // ---------- motion ----------
 const reduce=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
@@ -284,7 +294,7 @@ async function place(beads,from){
     if(k>=0){ await fly(c,from,pipPos(k,S.slots[k].n),330,40); S.slots[k].n++; S.fx={land:'o'+k}; FX.land(); }
     else { const i=S.spare.indexOf(null);
       if(i<0){ const hp=heldPos(S.spare.length-1); await fly(c,from,[hp[0],hp[1]-46],330,40); S.overflow={beads:beads.slice(),from:[hp[0],hp[1]-46]}; S.status='lost'; FX.lose(); return false; }
-      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); }
+      await fly(c,from,heldPos(i),330,40); S.spare[i]=c; S.fx={land:'h'+i}; FX.spare(); S.maxSpare=Math.max(S.maxSpare,S.spare.filter(Boolean).length); }
     beads.shift(); render(); await settle();
   }
   return true;
@@ -292,6 +302,8 @@ async function place(beads,from){
 function finish(){
   if(S.status==='play'&&S.cleared.size===Object.keys(T).length&&S.slots.every(o=>!o)){S.status='won';S.fx=null;S.wake=null;FX.win();}
   S.busy=false; if(S.status!=='play') render(); else svg.setAttribute('data-busy','0');
+  if(S.status==='won'){ const g=svg.querySelector('#winpic > g');
+    if(g) anim(700,k=>{const e=1+2.2*Math.pow(k-1,3)+1.2*Math.pow(k-1,2),sc=MS+(WIN.s-MS)*e,tx=MX+(WIN.tx-MX)*e,ty=MY+(WIN.ty-MY)*e; g.setAttribute('transform',`translate(${tx} ${ty}) scale(${sc})`);},k=>k); }
   if(S.status==='play') armHint();
   if(pending!=null&&S.status==='play'){const p=pending;pending=null;tap(p);} else pending=null;
 }
