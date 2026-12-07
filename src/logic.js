@@ -205,11 +205,11 @@ function rowC(){
     const g=G.o[k],h=52,x=g.x-g.w/2;
     if(!s){o+=`<rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="none" stroke="${line}" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round"/>`;return;}
     const cls=fxc('opened',k)?'pour':(fxc('charge',k)?'charge':(fxc('land','o'+k)?'wob':'')),dk=shade(P[s.c],.76);
-    o+=`<g class="${cls}" style="--dx:${(NP[0][0]-g.x).toFixed(0)}px;--lift:${k?-34:0}px"><rect x="${x}" y="${y-h/2+4}" width="${g.w}" height="${h}" rx="${h/2}" fill="${dk}"/><rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="${P[s.c]}"${dark?' filter="url(#glow)"':''}/>`;
+    o+=`<g class="${cls==='pour'&&k?'pourlift':''}" style="--lift:-34px"><g class="${cls}" style="--dx:${(NP[0][0]-g.x).toFixed(0)}px"><rect x="${x}" y="${y-h/2+4}" width="${g.w}" height="${h}" rx="${h/2}" fill="${dk}"/><rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="${P[s.c]}"${dark?' filter="url(#glow)"':''}/>`;
     for(let i=0;i<s.need;i++){const [px,py]=pipPos(k,i),r=g.pr;
       o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}"><circle r="${r}" fill="#fff"/><circle r="${r*.6}" fill="${P[s.c]}"/></g></g>`
                 : `<circle cx="${px}" cy="${py}" r="${r}" fill="${dk}"/><circle cx="${px}" cy="${py+2}" r="${r-2}" fill="${dark?'#0E1533':'#fff'}"/>`;}
-    o+='</g>';
+    o+='</g></g>';
   });
   const empty=S.spare.filter(h=>!h).length;
   G.h.forEach((g,i)=>{
@@ -416,7 +416,7 @@ async function settle(){
         const parts=[]; for(const cc in LV.sections) LV.sections[cc].forEach((sc,q)=>{ if(partDone(cc,q)&&!before.has(cc+':'+q)) parts.push(cc+':'+q); });
         S.fx={inking:new Set(items)}; render(); FX.fill(); await wait(340);
         // 3. a finished part floods with colour
-        if(parts.length){ S.fx={filled:c,tracks:new Set(),parts,impact:hit,local:loc}; render();
+        if(parts.length){ S.fx={filled:c,tracks:new Set(),parts,local:loc}; render();
           const rc=svg.querySelector('#revealC'); if(rc) await anim(460,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(260); }
         await wait(60);
         // 4. only then does the next colour slide in from the waiting compartment

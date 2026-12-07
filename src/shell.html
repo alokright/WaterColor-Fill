@@ -58,7 +58,9 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 .charge{animation:charge .22s ease-in-out 1;transform-box:fill-box;transform-origin:center}
 @keyframes charge{50%{transform:scale(1.14)}}
 .bump{animation:bump .5s cubic-bezier(.3,1.5,.5,1) 1;transform-box:fill-box;transform-origin:center}
-@keyframes pour{0%{transform:translateX(var(--dx)) scale(.36)}38%{transform:translate(calc(var(--dx)*.5),var(--lift,0px)) scale(.66)}70%{transform:translateX(0) scale(1.06)}86%{transform:scale(.98)}}
+@keyframes pour{0%{transform:translateX(var(--dx)) scale(.36)}80%{transform:translateX(0) scale(1.06)}}
+@keyframes pourlift{0%{transform:translateY(0);animation-timing-function:ease-out}40%{transform:translateY(var(--lift,0px));animation-timing-function:ease-in}80%,100%{transform:translateY(0)}}
+.pourlift{animation:pourlift calc(.6s*var(--spd,1)) 1}
 .pour{animation:pour calc(.6s*var(--spd,1)) cubic-bezier(.3,.1,.2,1) 1;transform-box:fill-box;transform-origin:center}
 .wob{animation:wob .42s ease-out 1;transform-box:fill-box;transform-origin:center}
 @keyframes wob{0%{transform:scale(1.09,.9)}40%{transform:scale(.96,1.06)}70%{transform:scale(1.02,.98)}}
