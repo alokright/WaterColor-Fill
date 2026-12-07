@@ -6,7 +6,7 @@ const PAL={
 };
 PAL.canvas=PAL.paint;
 const REG=['coral','yellow','green','blue','violet','brown'];
-let ROWY=560, BB=null; const isNew=()=>theme==='canvas', VH=867, BOARD={x0:16,x1:374,y0:92,y1:514}, CANVAS={x:12,y:608,w:366,h:250};
+let ROWY=560, BB=null; const isNew=()=>theme==='canvas', VH=867, BOARD={x0:16,x1:374,y0:78,y1:514}, CANVAS={x:12,y:608,w:366,h:250};
 const svg=document.getElementById('board'), NS='http://www.w3.org/2000/svg';
 let S, LV, T, BLOCK, theme='canvas', ends={}, mids={}, secOf={}, fillList=[], linkIdx={}, pending=null, hintTimer=null, dimHeld=false, showNext=true, WIN={s:1,tx:0,ty:190,w:300,h:300}, B={s:1,tx:0,ty:50}, PIC={s:.42,tx:113,ty:624};
 
