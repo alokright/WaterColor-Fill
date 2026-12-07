@@ -21,11 +21,13 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 @media (max-width:520px){.phone{width:min(100vw,calc(100dvh * 9 / 20));border-radius:0;box-shadow:none}}
 .phone svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .phone[data-theme="paint"]{--wash:rgba(251,250,246,.82);--hud-ink:#2b2924;--hud-btn:#ffffff;--hud-line:#e2ded3;--hud-fill:#F2B632;--hud-track:#e7e3d8}
+.phone[data-theme="canvas"]{--wash:rgba(246,247,251,.84);--hud-ink:#23262F;--hud-btn:#ffffff;--hud-line:#DDE0EA;--hud-fill:#3D8BE0;--hud-track:#E3E6EF;background:#F6F7FB}
 .phone[data-theme="lights"]{--wash:rgba(14,22,48,.82);--hud-ink:#eef1ff;--hud-btn:#1a2346;--hud-line:#2c3866;--hud-fill:#FFC53D;--hud-track:#1c2648;background:#0E1630}
 .hud{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:2cqw;padding:3cqw 3.5cqw 0;color:var(--hud-ink);pointer-events:none}
 .hud>*{pointer-events:auto}
 .hgroup{display:flex;gap:2cqw}
 .hbtn{width:12.5cqw;height:12.5cqw;min-width:40px;min-height:40px;border-radius:50%;border:1px solid var(--hud-line);background:var(--hud-btn);color:var(--hud-ink);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.phone[data-theme="canvas"] #menuBtn{--b:#F2B632;--bd:#C48E15}.phone[data-theme="canvas"] #hintBtn{--b:#3D8BE0;--bd:#2A69B4}.phone[data-theme="canvas"] #restart{--b:#E8604C;--bd:#B8432F}
 .hbtn svg{position:static;width:52%;height:52%}
 .hbtn:active{transform:scale(.94)}
 .hmid{display:flex;flex-direction:column;align-items:center;line-height:1.1}
@@ -35,6 +37,11 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 .htag.vhard{background:#E8483A;color:#fff}
 .prog{position:absolute;z-index:2;top:17.5cqw;left:7cqw;right:7cqw;height:1.6cqw;border-radius:99px;background:var(--hud-track);overflow:hidden}
 .prog i{display:block;height:100%;width:0;border-radius:99px;background:var(--hud-fill);transition:width .45s cubic-bezier(.2,.9,.3,1)}
+.phone[data-theme="canvas"] .hud{align-items:flex-start;justify-content:space-between;gap:2cqw;padding:2.6cqw 3.5cqw 0;height:20.5cqw;box-sizing:border-box;background:var(--hud-btn);border-radius:0 0 6.5cqw 6.5cqw;box-shadow:0 1.1cqw 0 var(--hud-line);color:var(--hud-ink)}
+.phone[data-theme="canvas"] .hbtn{border:0;background:var(--b,#3D8BE0);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 1cqw 0 var(--bd,#2A69B4)}
+.phone[data-theme="canvas"] .hbtn:active{transform:translateY(.6cqw);box-shadow:0 .4cqw 0 var(--bd,#2A69B4)}
+.phone[data-theme="canvas"] .hlevel{font-size:6.6cqw}
+.phone[data-theme="canvas"] .prog{z-index:6;top:16.4cqw;left:9cqw;right:9cqw;height:2cqw}
 .hit{cursor:pointer;outline:none}
 .hit:focus-visible{stroke:rgba(127,176,255,.55)}
 .pulse{animation:pulse .7s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
@@ -61,6 +68,8 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 @keyframes rip{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.9);opacity:0}}
 .gloss{animation:gloss 3.2s ease-in-out infinite}
 @keyframes gloss{0%,100%{opacity:.14}50%{opacity:.26}}
+@keyframes fadein{0%{opacity:0;transform:scale(.92)}}
+.fadein{animation:fadein .55s ease-out 1;transform-box:fill-box;transform-origin:center}
 @keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.05)}100%{transform:scale(1)}}
 .ring{animation:ring .5s ease-out 1 forwards;transform-box:fill-box;transform-origin:center}
 @keyframes ring{0%{transform:scale(.4);opacity:.9}100%{transform:scale(3.4);opacity:0}}
@@ -72,7 +81,7 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
 @keyframes linkb{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
 </style>
 <main class="app">
-  <div class="phone" id="phone" data-theme="paint">
+  <div class="phone" id="phone" data-theme="canvas">
     <svg id="board" viewBox="0 0 390 867" role="group" aria-label="Puzzle board"></svg>
     <div class="hud">
       <button class="hbtn" id="menuBtn" type="button" aria-label="Open test menu">
@@ -182,13 +191,13 @@ html,body{height:100%;margin:0;background:#0b0d12;color:var(--ink);font:16px/1.4
     <div class="drawer" id="drawer" aria-label="Test menu">
       <div class="dhead"><h2>Test menu</h2><button class="btn" id="closeDrawer" type="button" style="flex:0 0 auto">Back to game</button></div>
       <label class="field" for="level">Level<select id="level"></select></label>
-      <label class="field" for="theme">Theme<select id="theme"><option value="paint">Paint fill</option><option value="lights">String lights</option></select></label>
+      <label class="field" for="theme">Theme<select id="theme"><option value="canvas">Canvas</option><option value="paint">Paint palette</option><option value="lights">String lights</option></select></label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="soundOn" style="width:22px;height:22px"> Sound</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="hapticOn" style="width:22px;height:22px"> Haptics (Android Chrome only)</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="nextOn" style="width:22px;height:22px"> Show the next colours</label>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="dimHeld" style="width:22px;height:22px"> Dim held tracks (easier)</label>
       <div class="dev" id="dev"></div>
-      <p class="how">Tap a track to clear it. The big paint colours on the palette are needed now, and any track of that colour fills them. The dabs on the left show what comes next. Every track you clear is restored in the picture below, and a part floods with colour once all its tracks are back. Any other colour waits in a small spare well, and when every well is full the level ends. The bulb shows a hint, which also appears after ten idle seconds.</p>
+      <p class="how">Tap a track to clear it. The big colour slots in the tray are needed now, and any track of that colour fills them. The small colours on the left show what comes next. Every track you clear is restored in the picture below, and a part floods with colour once all its tracks are back. Any other colour waits in a small spare slot, and when every one is full the level ends. The bulb shows a hint, which also appears after ten idle seconds.</p>
       <p class="how">Share a level with a link: add <code>?level=12</code>, <code>&amp;theme=lights</code>, <code>&amp;dim=1</code>, <code>&amp;next=0</code> or <code>&amp;dev=1</code> to the address.</p>
     </div>
   </div>
