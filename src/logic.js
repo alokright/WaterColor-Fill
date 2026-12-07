@@ -31,7 +31,7 @@ function reset(){
   for(const c in LV.sections) LV.sections[c].forEach((s,k)=>{ s.tracks.forEach(t=>secOf[t]=k); if(!s.fill) return; p.setAttribute('d',s.fill); let a=0; try{const bb=p.getBBox(); a=bb.width*bb.height;}catch(e){} fillList.push({c,k,d:s.fill,a}); });
   fillList.sort((x,y)=>y.a-x.a);
   p.remove();
-  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},inked:new Set(),spare:new Array(LV.spare).fill(null),secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
+  S={cleared:new Set(),slots:new Array(LV.open).fill(null),queue:LV.queue.slice(),ptr:{},inked:new Set(),spare:new Array(LV.spare).fill(null),gap:null,secDone:{},busy:false,status:'play',flash:null,wake:null,fx:null,overflow:null,hint:false,maxSpare:0};
   for(let k=0;k<LV.open;k++) openSlot(k);
   pending=null; devHeader(); hud(); render(); clearTimeout(hintTimer); TIPS.forLevel(LV,armHint);
   try{localStorage.setItem('stitch.level',String(LV.num));}catch(e){}
@@ -201,11 +201,11 @@ function rowC(){
     if(!showNext) dabs+=`<text x="${nxp}" y="${nyp+r*.36}" text-anchor="middle" font-size="${r}" font-weight="800" fill="${dark?'#AEB8DC':'#4A4F5E'}" font-family="system-ui,sans-serif">?</text>`;
     dabs+='</g>'; }
   o+=`<g class="${op&&nx.length?'shift':''}">${dabs}</g>`;
-  S.slots.forEach((s,k)=>{
+  S.slots.forEach((s,k)=>{ if(S.gap===k) s=null;
     const g=G.o[k],h=52,x=g.x-g.w/2;
     if(!s){o+=`<rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="none" stroke="${line}" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round"/>`;return;}
     const cls=fxc('opened',k)?'pour':(fxc('charge',k)?'charge':(fxc('land','o'+k)?'wob':'')),dk=shade(P[s.c],.76);
-    o+=`<g class="${cls}" style="--dx:${(NP[0][0]-g.x).toFixed(0)}px"><rect x="${x}" y="${y-h/2+4}" width="${g.w}" height="${h}" rx="${h/2}" fill="${dk}"/><rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="${P[s.c]}"${dark?' filter="url(#glow)"':''}/>`;
+    o+=`<g class="${cls}" style="--dx:${(NP[0][0]-g.x).toFixed(0)}px;--lift:${k?-34:0}px"><rect x="${x}" y="${y-h/2+4}" width="${g.w}" height="${h}" rx="${h/2}" fill="${dk}"/><rect x="${x}" y="${y-h/2}" width="${g.w}" height="${h}" rx="${h/2}" fill="${P[s.c]}"${dark?' filter="url(#glow)"':''}/>`;
     for(let i=0;i<s.need;i++){const [px,py]=pipPos(k,i),r=g.pr;
       o+= i<s.n ? `<g transform="translate(${px} ${py})"><g class="${fxc('land','o'+k)&&i===s.n-1?'land':''}"><circle r="${r}" fill="#fff"/><circle r="${r*.6}" fill="${P[s.c]}"/></g></g>`
                 : `<circle cx="${px}" cy="${py}" r="${r}" fill="${dk}"/><circle cx="${px}" cy="${py+2}" r="${r-2}" fill="${dark?'#0E1533':'#fff'}"/>`;}
@@ -214,7 +214,7 @@ function rowC(){
   const empty=S.spare.filter(h=>!h).length;
   G.h.forEach((g,i)=>{
     const c=S.spare[i]?S.spare[i].c:null,last=!c&&empty===1,r=g.r,rr=r*.6;
-    o+=`<rect x="${g.x-r}" y="${y-r+3}" width="${2*r}" height="${2*r}" rx="${rr}" fill="${cellE}"/><rect class="${last?'warn':''}" x="${g.x-r}" y="${y-r}" width="${2*r}" height="${2*r}" rx="${rr}" fill="${last?(dark?'#3A1622':'#FDEBE8'):cell}" stroke="${last?'#E8483A':cellL}" stroke-width="${last?3:2}"/>`;
+    o+=`<rect x="${g.x-r}" y="${y-r+3}" width="${2*r}" height="${2*r}" rx="${rr}" fill="${cellE}"/><rect class="${last?'warn':(fxc('lift',i)?'wob':'')}" x="${g.x-r}" y="${y-r}" width="${2*r}" height="${2*r}" rx="${rr}" fill="${last?(dark?'#3A1622':'#FDEBE8'):cell}" stroke="${last?'#E8483A':cellL}" stroke-width="${last?3:2}"/>`;
     if(fxc('land','h'+i)) o+=`<circle class="rip" cx="${g.x}" cy="${y}" r="${r}" fill="none" stroke="${c?P[c]:'#fff'}" stroke-width="2.5"/>`;
     if(c) o+=`<g transform="translate(${g.x} ${y})"><g class="${fxc('land','h'+i)?'land':''}">${beadInner(c,r-4)}</g></g>`;
   });
@@ -241,8 +241,8 @@ function rowP(){
   for(let i=nx.length-1;i>=0;i--){ const r=10-i*2.5;
     dabs+=`<path d="${blob(NEXTP[i],ROWY,r,r*.92,40+i,.16,9)}" fill="${showNext?P[nx[i]]:(dark?'#3A456B':'#D5CFC2')}" opacity="${1-.4*i}"/>`;
     if(!showNext) dabs+=`<text x="${NEXTP[i]}" y="${ROWY+4.5-i*.5}" text-anchor="middle" font-size="${13-i*2}" font-weight="700" fill="${dark?'#AEB8DC':'#5E5A52'}" font-family="system-ui,sans-serif">?</text>`; }
-  o+=`<g class="${op&&nx.length?'shift':''}">${dabs}</g>`;
-  S.slots.forEach((s,k)=>{
+  o+=`<g class="${op&&nx.length?'shift':''}" style="--sh:21px">${dabs}</g>`;
+  S.slots.forEach((s,k)=>{ if(S.gap===k) s=null;
     const g=G.o[k],rx=g.w/2,ry=g.need===1?26:30;
     if(!s){o+=`<path d="${blob(g.x,ROWY,rx-4,ry-4,11+k,.09,9)}" fill="${wellE}" opacity=".35"/>`;return;}
     const cls=fxc('opened',k)?'pour':(fxc('charge',k)?'charge':(fxc('land','o'+k)?'wob':''));
@@ -283,11 +283,11 @@ function picture(big){
   const openCol={}; S.slots.forEach(sl=>{ if(sl&&sl.n<sl.need) openCol[sl.c]=1; });
   for(const t in T){ const c=T[t].c,d=T[t].d,w=T[t].thick?(isNew()?10:9):(isNew()?6:5);
     if(c==='blank'){ o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`; continue; }
-    const done=S.inked.has(t),fresh=done&&!!fc&&S.fx.tracks.has(t);
+    const done=S.inked.has(t),fresh=done&&!!fc&&S.fx.tracks.has(t),ink=done&&S.fx&&S.fx.inking&&S.fx.inking.has(t),ex=ink?' pathLength="100" class="drawin"':'';
     if(done){
-      const e=dark?`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+3}" stroke-linecap="round" opacity=".55" filter="url(#glow)"/><path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w-1}" stroke-linecap="round"/>`
-                  :`<path d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+2}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      if(fresh) o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const e=dark?`<path${ex} d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+3}" stroke-linecap="round" opacity=".55" filter="url(#glow)"/><path${ex} d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w-1}" stroke-linecap="round"/>`
+                  :`<path${ex} d="${d}" fill="none" stroke="${P[c]}" stroke-width="${w+2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(fresh||ink) o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
       top+=fresh?R(e):e;
     } else {
       o+=`<path d="${d}" fill="none" stroke="${grey}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -370,13 +370,14 @@ function render(){
   document.getElementById('nextLv').style.display=(S.status==='won'&&!last)?'':'none';
 }
 // ---------- motion ----------
+let SPD=1;
 const reduce=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 const easeIO=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
 const easeOut=k=>1-Math.pow(1-k,3);
 function anim(ms,step,ez){ez=ez||easeIO;return new Promise(res=>{
   if(reduce()){step(1);res();return;}
-  const t0=performance.now();(function f(now){const k=Math.min(1,Math.max(0,(now-t0)/ms));step(ez(k));k<1?requestAnimationFrame(f):res();})(t0);});}
-const wait=ms=>new Promise(r=>setTimeout(r,reduce()?0:ms));
+  ms*=SPD; const t0=performance.now();(function f(now){const k=Math.min(1,Math.max(0,(now-t0)/ms));step(ez(k));k<1?requestAnimationFrame(f):res();})(t0);});}
+const wait=ms=>new Promise(r=>setTimeout(r,reduce()?0:ms*SPD));
 function drop(c,from,to,ms,r){
   const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,r||14); svg.appendChild(g);
   const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','9'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity','.3'); svg.insertBefore(tr,g);
@@ -389,7 +390,7 @@ function fly(c,from,to,ms,arc,opt){
   const g=document.createElementNS(NS,'g'); g.innerHTML=beadInner(c,11); svg.appendChild(g);
   const tr=document.createElementNS(NS,'path'); tr.setAttribute('fill','none'); tr.setAttribute('stroke',PAL[theme][c]); tr.setAttribute('stroke-width','4'); tr.setAttribute('stroke-linecap','round'); tr.setAttribute('opacity',opt&&opt.trail===false?'0':'.35'); svg.insertBefore(tr,g);
   let px=from[0],py=from[1];
-  return anim(ms,k=>{const x=from[0]+(to[0]-from[0])*k,y=from[1]+(to[1]-from[1])*k-Math.sin(k*Math.PI)*arc,s=1+Math.sin(k*Math.PI)*(arc?.18:0);
+  return anim(ms,k=>{const x=from[0]+(to[0]-from[0])*k,y=from[1]+(to[1]-from[1])*k-Math.sin(k*Math.PI)*arc,s=1+Math.sin(k*Math.PI)*(arc?(arc>44?.3:.18):0);
     g.setAttribute('transform',`translate(${x} ${y}) scale(${s})`); tr.setAttribute('d',`M${px} ${py} L${x} ${y}`); px+=(x-px)*.35; py+=(y-py)*.35;},easeOut).then(()=>{g.remove();tr.remove();});
 }
 function poof(c,at){
@@ -406,22 +407,26 @@ async function settle(){
         items.forEach((t,i)=>{from.push(pipPos(k,i)); to.push([PIC.tx+mids[t].x*PIC.s,PIC.ty+mids[t].y*PIC.s]); lx+=mids[t].x; ly+=mids[t].y;});
         const loc=[lx/items.length,ly/items.length],hit=[PIC.tx+loc[0]*PIC.s,PIC.ty+loc[1]*PIC.s];
         S.fx={charge:k}; S.wake=null; render(); FX.charge(); await wait(200);
-        o.n=0; o.items=[]; S.fx=null; render();
-        await Promise.all(items.map((t,i)=>drop(c,from[i],to[i],430,11)));   // each bead falls to its own track
+        // 1. the slot empties and each bead falls, one after the other, to its own line
+        o.n=0; o.items=[]; S.gap=k; S.fx=null; render();
+        await Promise.all(items.map((t,i)=>wait(i*90).then(()=>drop(c,from[i],to[i],400,11))));
+        // 2. those lines draw in along their length
         const before=new Set(); for(const cc in LV.sections) LV.sections[cc].forEach((sc,q)=>{ if(partDone(cc,q)) before.add(cc+':'+q); });
         items.forEach(t=>S.inked.add(t));
         const parts=[]; for(const cc in LV.sections) LV.sections[cc].forEach((sc,q)=>{ if(partDone(cc,q)&&!before.has(cc+':'+q)) parts.push(cc+':'+q); });
-        openSlot(k);
-        S.fx={filled:c,tracks:new Set(items),parts,opened:k,impact:hit,local:loc}; render(); FX.fill();
-        const rc=svg.querySelector('#revealC');
-        if(rc) await anim(620,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(300);
-        await wait(90);
+        S.fx={inking:new Set(items)}; render(); FX.fill(); await wait(340);
+        // 3. a finished part floods with colour
+        if(parts.length){ S.fx={filled:c,tracks:new Set(),parts,impact:hit,local:loc}; render();
+          const rc=svg.querySelector('#revealC'); if(rc) await anim(460,q=>rc.setAttribute('r',(q*560).toFixed(1)),easeOut); else await wait(260); }
+        await wait(60);
+        // 4. only then does the next colour slide in from the waiting compartment
+        S.gap=null; openSlot(k); S.fx={opened:k}; render(); if(S.slots[k]) { FX.ui(); await wait(520); } else await wait(120);
       }
     }
     for(let k=0;k<S.slots.length;k++){ const o=S.slots[k]; if(!o||o.n>=o.need) continue;
       const i=S.spare.findIndex(b=>b&&b.c===o.c);
-      if(i>=0){ again=true; const b=S.spare[i]; S.spare[i]=null; S.fx=null; S.wake=null; render();
-        await fly(b.c,heldPos(i),pipPos(k,o.n),260,22); o.items.push(b.t); o.n++; S.fx={land:'o'+k}; FX.hop(); render(); await wait(120); }
+      if(i>=0){ again=true; const b=S.spare[i]; S.spare[i]=null; S.fx={lift:i}; S.wake=null; render(); await wait(70);
+        await fly(b.c,heldPos(i),pipPos(k,o.n),420,48); o.items.push(b.t); o.n++; S.fx={land:'o'+k}; FX.hop(); render(); await wait(200); }
     }
   }
 }
@@ -503,6 +508,10 @@ sndBox.addEventListener('change',()=>FX.setSound(sndBox.checked));
 hapBox.addEventListener('change',()=>FX.setHaptic(hapBox.checked));
 for(const id of ['menuBtn','closeDrawer','restart','again','nextLv','rescue','hintBtn']) document.getElementById(id).addEventListener('click',()=>FX.ui());
 TIPS.init();
+const spdSel=document.getElementById('speed'),phoneEl=document.getElementById('phone');
+function setSpeed(v){SPD=+v||1; phoneEl.style.setProperty('--spd',String(SPD)); spdSel.value=String(SPD);}
+try{setSpeed(localStorage.getItem('stitch.speed')||1);}catch(e){setSpeed(1);}
+spdSel.addEventListener('change',()=>{setSpeed(spdSel.value);try{localStorage.setItem('stitch.speed',String(SPD));}catch(e){}});
 const nextBox=document.getElementById('nextOn');
 try{showNext=localStorage.getItem('stitch.next')!=='0';}catch(e){}
 nextBox.addEventListener('change',()=>{showNext=nextBox.checked;try{localStorage.setItem('stitch.next',showNext?'1':'0');}catch(e){} if(S&&!S.busy) render();});
